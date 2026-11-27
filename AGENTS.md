@@ -26,7 +26,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Comandos de Verificação & Validação
 Rode estritamente nesta ordem antes de entregar qualquer código:
-`npm run lint` → `npm run typecheck` → `npm run build`
+`npm run lint` → `npm run typecheck` → `npm test` → `npm run build`
 
 > **Atenção:** 
 > - `npm run lint` usa `--max-warnings 0`. Warnings `no-img-element` estão desativados intencionalmente (uso legítimo de `<img>` para Supabase Storage e ícones públicos).
