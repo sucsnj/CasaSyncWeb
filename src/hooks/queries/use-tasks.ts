@@ -13,6 +13,7 @@ export function useTasksBundle(houseId: string) {
   return useQuery({
     queryKey: qk.tasks(houseId),
     queryFn: () => listTasks(houseId),
+    refetchOnMount: 'always',
   })
 }
 
