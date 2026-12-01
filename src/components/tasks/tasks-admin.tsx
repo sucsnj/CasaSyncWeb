@@ -1596,7 +1596,7 @@ export function TasksAdmin({
         <h2 className="flex items-center gap-2 font-heading text-base font-semibold text-slate-800">
           <ClipboardList className="size-4 text-amber-500" />
           Concluídas — aguardando aprovação
-          <CountBadge count={suggestions.length} />
+          <CountBadge count={completedTasks.length} />
         </h2>
         {completedTasks.length === 0 ? (
           <EmptyState
