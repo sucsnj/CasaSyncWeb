@@ -58,6 +58,7 @@ import { toast } from 'sonner'
 import {
   ChevronDown,
   CircleCheckBig,
+  CalendarClock,
   ClipboardList,
   Clock3,
   ListTodo,
@@ -1114,6 +1115,12 @@ export function TasksAdmin({
                         >
                           {taskChipByStatus[task.status].label}
                         </span>
+                        {task.due_date ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                            <CalendarClock className="size-3" />
+                            <FormattedDateTime iso={task.due_date} />
+                          </span>
+                        ) : null}
                         {/* Pedido de adiamento esperando decisão: fica NO
                             cabeçalho, e não só no banner do corpo expandido —
                             mesmo que os cards estejam recolhidos, o ADMIN irá

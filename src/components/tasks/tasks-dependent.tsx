@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { CircleCheck, ChevronDown, Clock3, ListTodo, Sparkles, UserRound } from 'lucide-react'
+import { CalendarClock, CircleCheck, ChevronDown, Clock3, ListTodo, Sparkles, UserRound } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { completeTask, requestTaskExtension } from '@/actions/tasks'
 import { usePostgresChanges } from '@/hooks/use-postgres-changes'
@@ -342,8 +342,9 @@ export function TasksDependent({
                           )}
                         </span>
                         {task.due_date ? (
-                          <span className="text-sm text-slate-500">
-                            até <FormattedDateTime iso={task.due_date} />
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-medium text-sm text-slate-500">
+                            <CalendarClock className="size-3" />
+                            <FormattedDateTime iso={task.due_date} />
                           </span>
                         ) : null}
                         {task.extension_requested ? (
