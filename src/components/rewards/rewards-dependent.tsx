@@ -332,7 +332,7 @@ export function RewardsDependent({
             <Gift className="size-4 text-blue-600" />
             Loja de recompensas
             <CountBadge count={rewards.length} />
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-between gap-2">
               <SortSelect
                 value={sort}
                 onChange={setSort}
@@ -591,31 +591,39 @@ export function RewardsDependent({
             message="Quando você pedir um resgate, ele aparece aqui até a aprovação."
           />
         ) : (
-          pendingRedemptions.map((redemption) => (
-            <Card
-              key={redemption.id}
-              data-status={redemption.status}
-              className={cnStatusBorder(redemption.status)}
-            >
-              <CardContent className="flex items-center justify-between gap-2 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    {redemption.rewardTitle}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {rewardById.get(redemption.reward_id)?.points_cost ?? redemption.points_cost} pts ·{' '}
-                    <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
-                  </p>
-                </div>
-                <span
-                  data-status={redemption.status}
-                  className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700"
-                >
-                  Aguardando aprovação
-                </span>
-              </CardContent>
-            </Card>
-          ))
+          pendingRedemptions.map((redemption) => {
+            const reward = rewardById.get(redemption.reward_id)
+            return (
+              <Card
+                key={redemption.id}
+                data-status={redemption.status}
+                className={cnStatusBorder(redemption.status)}
+              >
+                <CardContent className="flex items-center justify-between gap-2 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-800">
+                      {redemption.rewardTitle}
+                    </p>
+                    {reward?.description ? (
+                      <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">
+                        {parseRichText(reward.description)}
+                      </p>
+                    ) : null}
+                    <p className="text-xs text-slate-500">
+                      {reward?.points_cost ?? redemption.points_cost} pts ·{' '}
+                      <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
+                    </p>
+                  </div>
+                  <span
+                    data-status={redemption.status}
+                    className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700"
+                  >
+                    Aguardando aprovação
+                  </span>
+                </CardContent>
+              </Card>
+            )
+          })
         )}
       </section>
 

@@ -823,43 +823,51 @@ export function RewardsAdmin({
             message="Quando um dependente resgatar pontos, o pedido aparece aqui. 🎁"
           />
         ) : (
-          pendingRedemptions.map((redemption) => (
-            <Card
-              key={redemption.id}
-              className="border-l-4 border-l-amber-400"
-            >
-              <CardContent className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold text-slate-800">
-                    {redemption.dependentName} quer {redemption.rewardTitle}
-                  </p>
-                  <p className="mt-1 text-sm text-slate-500">
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-700">
-                      {rewardById.get(redemption.reward_id)?.points_cost ?? redemption.points_cost} pts
-                    </span>{' '}
-                    ·{' '}
-                    <FormattedDateTime iso={redemption.created_at} />
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                  <Button
-                    variant="outline"
-                    onClick={() => handleResolve(redemption, false)}
-                    disabled={isPending(redemption.id)}
-                  >
-                    Rejeitar
-                  </Button>
-                  <Button
-                    onClick={() => handleResolve(redemption, true)}
-                    disabled={isPending(redemption.id)}
-                    className="bg-emerald-500 shadow-lg shadow-emerald-500/25 hover:bg-emerald-600"
-                  >
-                    Aprovar e debitar
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))
+          pendingRedemptions.map((redemption) => {
+            const reward = rewardById.get(redemption.reward_id)
+            return (
+              <Card
+                key={redemption.id}
+                className="border-l-4 border-l-amber-400"
+              >
+                <CardContent className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800">
+                      {redemption.dependentName} quer {redemption.rewardTitle}
+                    </p>
+                    {reward?.description ? (
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-500">
+                        {parseRichText(reward.description)}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-sm text-slate-500">
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-700">
+                        {reward?.points_cost ?? redemption.points_cost} pts
+                      </span>{' '}
+                      ·{' '}
+                      <FormattedDateTime iso={redemption.created_at} />
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                    <Button
+                      variant="outline"
+                      onClick={() => handleResolve(redemption, false)}
+                      disabled={isPending(redemption.id)}
+                    >
+                      Rejeitar
+                    </Button>
+                    <Button
+                      onClick={() => handleResolve(redemption, true)}
+                      disabled={isPending(redemption.id)}
+                      className="bg-emerald-500 shadow-lg shadow-emerald-500/25 hover:bg-emerald-600"
+                    >
+                      Aprovar e debitar
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })
         )}
       </section>
 
