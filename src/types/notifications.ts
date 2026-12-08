@@ -23,6 +23,7 @@ export type NotificationType =
   | 'REDEMPTION_REQUESTED'
   | 'REDEMPTION_APPROVED'
   | 'REDEMPTION_REJECTED'
+  | 'REDEMPTION_CANCELLED'
   | 'SUGGESTION_CREATED'
   | 'SUGGESTION_APPROVED'
   | 'SUGGESTION_REJECTED'
@@ -79,6 +80,7 @@ const CATEGORY_BY_TYPE: Record<NotificationType, NotificationCategory | null> = 
   REDEMPTION_REQUESTED: 'rewards',
   REDEMPTION_APPROVED: 'rewards',
   REDEMPTION_REJECTED: 'rewards',
+  REDEMPTION_CANCELLED: 'rewards',
   SUGGESTION_CREATED: 'rewards',
   SUGGESTION_APPROVED: 'rewards',
   SUGGESTION_REJECTED: 'rewards',

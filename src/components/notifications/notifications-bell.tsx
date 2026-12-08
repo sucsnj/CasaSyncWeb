@@ -68,6 +68,7 @@ const TYPE_META: Record<
     chip: 'bg-emerald-100 text-emerald-700',
   },
   REDEMPTION_REJECTED: { icon: ShoppingBag, chip: 'bg-red-100 text-red-700' },
+  REDEMPTION_CANCELLED: { icon: ShoppingBag, chip: 'bg-slate-100 text-slate-600' },
   SUGGESTION_CREATED: { icon: Lightbulb, chip: 'bg-amber-100 text-amber-700' },
   SUGGESTION_APPROVED: {
     icon: Lightbulb,

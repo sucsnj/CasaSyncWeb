@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Coins, ChevronDown, Gift, Lightbulb, PartyPopper, Search } from 'lucide-react'
-import { createRewardSuggestion, requestRedemption } from '@/actions/rewards'
+import { cancelRedemption, createRewardSuggestion, requestRedemption } from '@/actions/rewards'
 import { usePostgresChanges } from '@/hooks/use-postgres-changes'
 import { useExpandedIds } from '@/hooks/use-expanded-ids'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -11,6 +11,7 @@ import {
   useInvalidateRewards,
   patchDependentRewardsPoints,
   patchDependentRedemption,
+  removeRedemptionFromRewardsBundle,
 } from '@/hooks/queries/use-rewards'
 import { useAppSession } from '@/components/session/app-session'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
@@ -92,6 +93,7 @@ export function RewardsDependent({
   const limits = data?.textLimits ?? DEFAULT_TEXT_LIMITS
   const queryClient = useQueryClient()
   const invalidateRewards = useInvalidateRewards()
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
   // Mutation por item: a requisição de resgate é uma mutação do item, com
   // estado de pending por recompensa via `mutation.variables`.
   const redeemMutation = useMutation({
@@ -200,7 +202,10 @@ export function RewardsDependent({
       // Se não estava no cache (ou para reconciliar saldo/contagens), refaz o bundle.
       if (!patched || row.status !== 'PENDING') void invalidateRewards(houseId)
     },
-    onDelete: () => void invalidateRewards(houseId),
+    onDelete: (id) => {
+      removeRedemptionFromRewardsBundle(queryClient, houseId, id)
+      void invalidateRewards(houseId)
+    },
   })
 
   usePostgresChanges<Tables<'rewards'>>({
@@ -257,10 +262,34 @@ export function RewardsDependent({
     redeemMutation.mutate(reward.id)
   }
 
+  async function handleCancelRedemption(redemption: (typeof pendingRedemptions)[number]) {
+    if (cancellingId) return
+    setError(null)
+    setCancellingId(redemption.id)
+    removeRedemptionFromRewardsBundle(queryClient, houseId, redemption.id)
+    try {
+      const result = await cancelRedemption(redemption.id)
+      if (!result.ok) {
+        setError(result.error)
+        toast.error(result.error)
+        void invalidateRewards(houseId)
+        return
+      }
+      toast.success('Resgate cancelado.')
+      void invalidateRewards(houseId)
+    } catch {
+      const msg = 'Falha de conexão. Tente novamente.'
+      setError(msg)
+      toast.error(msg)
+      void invalidateRewards(houseId)
+    } finally {
+      setCancellingId(null)
+    }
+  }
+
   const myRedemptions = redemptions
-  const pendingRedemptions = useMemo(
-    () => myRedemptions.filter((redemption) => redemption.status === 'PENDING'),
-    [myRedemptions]
+  const pendingRedemptions = myRedemptions.filter(
+    (redemption) => redemption.status === 'PENDING'
   )
 
   const groupedRedemptions = useMemo(
@@ -599,7 +628,7 @@ export function RewardsDependent({
                 data-status={redemption.status}
                 className={cnStatusBorder(redemption.status)}
               >
-                <CardContent className="flex items-center justify-between gap-2 py-3">
+                <CardContent className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-800">
                       {redemption.rewardTitle}
@@ -614,12 +643,23 @@ export function RewardsDependent({
                       <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
                     </p>
                   </div>
-                  <span
-                    data-status={redemption.status}
-                    className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700"
-                  >
-                    Aguardando aprovação
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      data-status={redemption.status}
+                      className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700"
+                    >
+                      Aguardando aprovação
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleCancelRedemption(redemption)}
+                      disabled={cancellingId === redemption.id}
+                    >
+                      {cancellingId === redemption.id ? 'Cancelando...' : 'Cancelar'}
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             )

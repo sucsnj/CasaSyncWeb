@@ -560,6 +560,73 @@ export async function rejectRedemption(redemptionId: string): Promise<ActionResu
   return { ok: true, message: 'Resgate rejeitado.' }
 }
 
+/** DEPENDENTE cancela o próprio resgate enquanto estiver pendente. */
+export async function cancelRedemption(redemptionId: string): Promise<ActionResult> {
+  const { user, profile } = await getSessionProfile()
+  if (!user || profile?.user_role !== 'DEPENDENT') {
+    return { ok: false, error: 'Apenas dependentes podem cancelar resgates.' }
+  }
+
+  const house = await getDependentHouse(user.id)
+  if (!house) return { ok: false, error: 'Você ainda não está vinculado a uma casa.' }
+
+  const admin = createAdminClient()
+  const { data: redemption } = await admin
+    .from('reward_redemptions')
+    .select('id, house_id, profile_id, status, reward_id, points_cost')
+    .eq('id', redemptionId)
+    .maybeSingle()
+
+  if (!redemption || redemption.house_id !== house.id || redemption.profile_id !== user.id) {
+    return { ok: false, error: 'Resgate não encontrado.' }
+  }
+  if (redemption.status !== 'PENDING') {
+    return { ok: false, error: 'Este resgate já foi resolvido.' }
+  }
+
+  const { data: reward } = await admin
+    .from('rewards')
+    .select('title')
+    .eq('id', redemption.reward_id)
+    .maybeSingle()
+
+  const { data: deleted, error } = await admin
+    .from('reward_redemptions')
+    .delete()
+    .eq('id', redemptionId)
+    .eq('profile_id', user.id)
+    .eq('status', 'PENDING')
+    .select('id')
+
+  if (error || !deleted || deleted.length === 0) {
+    return { ok: false, error: 'Falha ao cancelar o resgate.' }
+  }
+
+  const rewardTitle = reward?.title ?? 'uma recompensa'
+  const notifInput: NotifyHouseInput = {
+    houseId: house.id,
+    actorId: user.id,
+    side: 'ADMINS',
+    excludeUserId: user.id,
+    type: 'REDEMPTION_CANCELLED',
+    title: 'Resgate cancelado',
+    body: `${profile?.full_name ?? 'O dependente'} cancelou o resgate de "${rewardTitle}".`,
+    link: '/rewards',
+  }
+
+  await notifyHouse(admin, notifInput, { dispatchPush: false })
+
+  try {
+    await sendPushToHouseAdmins(house.id, toPushPayload(notifInput), user.id)
+    console.log(`[PUSH] Resgate cancelado → push disparado para os ADMINs da casa ${house.id}`)
+  } catch (err) {
+    console.error('[PUSH] Falha ao disparar push no cancelamento de resgate:', err)
+  }
+
+  revalidatePath('/dashboard/dependent')
+  return { ok: true, message: 'Resgate cancelado.' }
+}
+
 /** ADMIN edita uma recompensa da casa ativa (sem excluir). */
 export async function updateReward(
   rewardId: string,

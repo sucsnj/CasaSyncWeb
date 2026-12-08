@@ -18,6 +18,7 @@ import {
   useRewardsAdminBundle,
   useInvalidateRewards,
   patchRewards,
+  removeRedemptionFromRewardsBundle,
 } from '@/hooks/queries/use-rewards'
 import type {
   SuggestionAdminView,
@@ -143,7 +144,10 @@ export function RewardsAdmin({
     table: 'reward_redemptions',
     filter: `house_id=eq.${houseId}`,
     onUpsert: () => void invalidateRewards(houseId),
-    onDelete: () => void invalidateRewards(houseId),
+    onDelete: (id) => {
+      removeRedemptionFromRewardsBundle(queryClient, houseId, id)
+      void invalidateRewards(houseId)
+    },
   })
 
   usePostgresChanges<NotificationRow>({

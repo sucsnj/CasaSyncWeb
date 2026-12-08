@@ -76,3 +76,17 @@ export function patchDependentRedemption(
   })
   return found
 }
+
+export function removeRedemptionFromRewardsBundle(
+  queryClient: ReturnType<typeof useQueryClient>,
+  houseId: string,
+  redemptionId: string
+) {
+  queryClient.setQueryData<RewardsAdminBundle | RewardsDependentBundle>(
+    qk.rewards(houseId),
+    (old) =>
+      old
+        ? { ...old, redemptions: old.redemptions.filter((r) => r.id !== redemptionId) }
+        : old
+  )
+}
