@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Coins, ChevronDown, Gift, Lightbulb, PartyPopper, Search } from 'lucide-react'
 import { cancelRedemption, createRewardSuggestion, requestRedemption } from '@/actions/rewards'
 import { usePostgresChanges } from '@/hooks/use-postgres-changes'
@@ -96,6 +96,7 @@ export function RewardsDependent({
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   // Mutation por item: a requisição de resgate é uma mutação do item, com
   // estado de pending por recompensa via `mutation.variables`.
+  const redeemingRef = useRef(false)
   const redeemMutation = useMutation({
     mutationFn: async (rewardId: string) => {
       const result = await requestRedemption(rewardId)
@@ -104,14 +105,19 @@ export function RewardsDependent({
       }
       return result
     },
-    onSuccess: () => {
-      toast.success('Resgate solicitado! Aguardando aprovação.')
+    onSuccess: (_data, rewardId) => {
+      toast.success('Resgate solicitado! Aguardando aprovação.', {
+        id: `redeem-request-${rewardId}`,
+      })
       // O INSERT chega também via Realtime; a invalidação é a rede de segurança.
       void invalidateRewards(houseId)
     },
-    onError: (error) => {
+    onError: (error, rewardId) => {
       setError(error.message)
-      toast.error(error.message)
+      toast.error(error.message, { id: `redeem-request-error-${rewardId}` })
+    },
+    onSettled: () => {
+      redeemingRef.current = false
     },
   })
   const pendingId = redeemMutation.isPending ? redeemMutation.variables : null
@@ -257,13 +263,17 @@ export function RewardsDependent({
   }
 
   function handleRedeem(reward: Reward) {
-    if (redeemMutation.isPending) return
+    if (redeemingRef.current || redeemMutation.isPending) return
+    redeemingRef.current = true
     setError(null)
     redeemMutation.mutate(reward.id)
   }
 
+  const cancellingRef = useRef<string | null>(null)
+
   async function handleCancelRedemption(redemption: (typeof pendingRedemptions)[number]) {
-    if (cancellingId) return
+    if (cancellingRef.current) return
+    cancellingRef.current = redemption.id
     setError(null)
     setCancellingId(redemption.id)
     removeRedemptionFromRewardsBundle(queryClient, houseId, redemption.id)
@@ -271,18 +281,19 @@ export function RewardsDependent({
       const result = await cancelRedemption(redemption.id)
       if (!result.ok) {
         setError(result.error)
-        toast.error(result.error)
+        toast.error(result.error, { id: `redeem-cancel-error-${redemption.id}` })
         void invalidateRewards(houseId)
         return
       }
-      toast.success('Resgate cancelado.')
+      toast.success('Resgate cancelado.', { id: `redeem-cancel-${redemption.id}` })
       void invalidateRewards(houseId)
     } catch {
       const msg = 'Falha de conexão. Tente novamente.'
       setError(msg)
-      toast.error(msg)
+      toast.error(msg, { id: `redeem-cancel-error-${redemption.id}` })
       void invalidateRewards(houseId)
     } finally {
+      cancellingRef.current = null
       setCancellingId(null)
     }
   }

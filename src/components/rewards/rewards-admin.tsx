@@ -155,7 +155,10 @@ export function RewardsAdmin({
     filter: `recipient_id=eq.${userId}`,
     event: 'INSERT',
     onUpsert: (notification) => {
-      if (notification.type === 'REDEMPTION_REQUESTED') {
+      if (
+        notification.type === 'REDEMPTION_REQUESTED' ||
+        notification.type === 'REDEMPTION_CANCELLED'
+      ) {
         void invalidateRewards(houseId)
       }
     },
