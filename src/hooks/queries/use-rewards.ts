@@ -57,3 +57,22 @@ export function patchDependentRewardsPoints(
     (old) => (old ? { ...old, points } : old)
   )
 }
+
+/** Realtime de `reward_redemptions`: reflete aprovação/rejeição imediatamente. */
+export function patchDependentRedemption(
+  queryClient: ReturnType<typeof useQueryClient>,
+  houseId: string,
+  row: { id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; resolved_at: string | null }
+): boolean {
+  let found = false
+  queryClient.setQueryData<RewardsDependentBundle>(qk.rewards(houseId), (old) => {
+    if (!old) return old
+    const redemptions = old.redemptions.map((r) => {
+      if (r.id !== row.id) return r
+      found = true
+      return { ...r, status: row.status, resolved_at: row.resolved_at }
+    })
+    return found ? { ...old, redemptions } : old
+  })
+  return found
+}
