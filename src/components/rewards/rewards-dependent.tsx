@@ -662,13 +662,14 @@ export function RewardsDependent({
                       Aguardando aprovação
                     </span>
                     <Button
+                      className="bg-red-100 text-red-700"
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => void handleCancelRedemption(redemption)}
                       disabled={cancellingId === redemption.id}
                     >
-                      {cancellingId === redemption.id ? 'Cancelando...' : 'Cancelar'}
+                      {cancellingId === redemption.id ? 'Cancelando...' : 'Desistir'}
                     </Button>
                   </div>
                 </CardContent>
