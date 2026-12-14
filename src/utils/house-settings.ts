@@ -99,6 +99,7 @@ export const getHouseRewardPricingSettings = cache(
     return {
       ...merged,
       loanMinInterestRate: sanitizeLoanInterestPercent(merged.loanMinInterestRate),
+      loanEnabled: readBoolean(merged.loanEnabled, DEFAULT_REWARD_PRICING.loanEnabled),
     }
   }
 )

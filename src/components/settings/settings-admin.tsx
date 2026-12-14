@@ -979,16 +979,30 @@ export function SettingsAdmin({
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="flex flex-col">
-                <span className="text-sm font-semibold text-slate-700">
-                  Juros do empréstimo
-                </span>
-                <span className="text-xs text-slate-500">
-                  Percentual mínimo cobrado sobre o valor emprestado. O dependente
-                  recebe o valor e paga valor + juros.
-                </span>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-col">
+                  <span className="text-sm font-semibold text-slate-700">
+                    Juros do empréstimo
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Percentual mínimo cobrado sobre o valor emprestado. O dependente
+                    recebe o valor e paga valor + juros.
+                  </span>
+                </div>
+                <Toggle
+                  checked={pricing.loanEnabled}
+                  onChange={(loanEnabled) =>
+                    setPricing((prev) => ({ ...prev, loanEnabled }))
+                  }
+                  label="Ativar empréstimos de pontos"
+                />
               </div>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div
+                className={cn(
+                  'mt-3 grid gap-4 sm:grid-cols-2',
+                  !pricing.loanEnabled && 'pointer-events-none opacity-40'
+                )}
+              >
                 <Field
                   label="Juros mínimo"
                   value={pricing.loanMinInterestRate}
@@ -1001,6 +1015,13 @@ export function SettingsAdmin({
                   hint="Ajustado automaticamente: nunca abaixo de 5%."
                 />
               </div>
+              {!pricing.loanEnabled ? (
+                <p className="mt-2 text-xs font-medium text-amber-700">
+                  Desativado: recompensas de empréstimo ficam inativas, novos
+                  pedidos são rejeitados e não é possível criar/editar esse tipo.
+                  Empréstimos em andamento continuam sendo amortizados.
+                </p>
+              ) : null}
             </div>
 
             {pricingError ? (

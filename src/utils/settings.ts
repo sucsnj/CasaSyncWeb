@@ -45,6 +45,8 @@ export type RewardPricingSettings = {
   minBump: number
   /** Juros mínimo (%) do empréstimo de pontos — piso absoluto de 5%. */
   loanMinInterestRate: number
+  /** ON/OFF do empréstimo de pontos (com juros) para toda a casa. */
+  loanEnabled: boolean
 }
 
 /** Mensagem rápida (DEPENDENT → ADMIN). */
@@ -65,6 +67,7 @@ export const DEFAULT_REWARD_PRICING: RewardPricingSettings = {
   highRate: 0.02,
   minBump: 1,
   loanMinInterestRate: 20,
+  loanEnabled: true,
 }
 
 export const DEFAULT_QUICK_MESSAGE: QuickMessageSettings = {

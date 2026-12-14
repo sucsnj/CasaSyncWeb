@@ -207,9 +207,11 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
   const loanInstallment = isLoan ? Math.trunc(Number(input.loanInstallment)) : null
   // Juros mínimo configurado pela casa (piso absoluto de 5%): juros omitidos ou
   // abaixo do mínimo são elevados automaticamente.
-  const loanMinInterestRate = isLoan
-    ? (await getHouseRewardPricingSettings(activeHouse.id)).loanMinInterestRate
-    : 0
+  const loanSettings = isLoan ? await getHouseRewardPricingSettings(activeHouse.id) : null
+  if (isLoan && !loanSettings?.loanEnabled) {
+    return { ok: false, error: 'Os empréstimos estão desativados nas configurações da casa.' }
+  }
+  const loanMinInterestRate = loanSettings?.loanMinInterestRate ?? 0
   const loanInterest = isLoan
     ? normalizeLoanInterest(Number(loanAmount), input.loanInterest, loanMinInterestRate)
     : null
@@ -351,6 +353,10 @@ export async function requestRedemption(rewardId: string): Promise<ActionResult>
   if (isLoan) {
     if (!reward.loan_amount || !reward.loan_installment) {
       return { ok: false, error: 'Configuração de empréstimo inválida nesta recompensa.' }
+    }
+    const { loanEnabled } = await getHouseRewardPricingSettings(house.id)
+    if (!loanEnabled) {
+      return { ok: false, error: 'Os empréstimos estão desativados nas configurações da casa.' }
     }
     const block = await getDependentLoanBlockState(admin, user.id)
     const blockMsg = loanBlockedMessage(block)
@@ -550,6 +556,10 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     return { ok: false, error: 'Saldo insuficiente. Rejeite ou reavalie o pedido.' }
   }
   if (isLoan) {
+    const { loanEnabled } = await getHouseRewardPricingSettings(activeHouse.id)
+    if (!loanEnabled) {
+      return { ok: false, error: 'Os empréstimos estão desativados nas configurações da casa.' }
+    }
     const block = await getDependentLoanBlockState(admin, redemption.profile_id, {
       excludeRedemptionId: redemptionId,
     })
@@ -953,9 +963,11 @@ export async function updateReward(
     }
     const loanAmount = isLoan ? Math.trunc(Number(patch.loan_amount ?? reward.loan_amount)) : null
     const loanInstallment = isLoan ? Math.trunc(Number(patch.loan_installment ?? reward.loan_installment)) : null
-    const loanMinInterestRate = isLoan
-      ? (await getHouseRewardPricingSettings(activeHouse.id)).loanMinInterestRate
-      : 0
+    const loanSettings = isLoan ? await getHouseRewardPricingSettings(activeHouse.id) : null
+    if (isLoan && !loanSettings?.loanEnabled) {
+      return { ok: false, error: 'Os empréstimos estão desativados nas configurações da casa.' }
+    }
+    const loanMinInterestRate = loanSettings?.loanMinInterestRate ?? 0
     // Juros mínimo configurado pela casa (piso 5%): elevado automaticamente.
     const loanInterest = isLoan
       ? normalizeLoanInterest(
@@ -1019,6 +1031,10 @@ export async function setRewardActive(
   }
 
   if (active && isLoanRewardType(reward.type)) {
+    const { loanEnabled } = await getHouseRewardPricingSettings(activeHouse.id)
+    if (!loanEnabled) {
+      return { ok: false, error: 'Os empréstimos estão desativados nas configurações da casa.' }
+    }
     const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
     if (blocked) return { ok: false, error: blocked }
   }

@@ -39,6 +39,8 @@ import {
 } from '@/utils/attachment-budget'
 import { TEXT_LIMIT_MAX, TEXT_LIMIT_MIN } from '@/utils/text-limits'
 import { LOAN_MIN_INTEREST_PERCENT } from '@/utils/loan'
+import { getHouseRewardPricingSettings } from '@/utils/house-settings'
+import { notifyUser } from '@/utils/notifications'
 import { isValidTimeZone } from '@/utils/timezone'
 import { MUTEABLE_CATEGORIES } from '@/types/notifications'
 import { POINTS_MAX } from './types'
@@ -112,6 +114,67 @@ async function writeHouseSetting(
 }
 
 /**
+ * Liga/desliga o empréstimo de pontos da casa.
+ *
+ * - Desligar: inativa todas as recompensas `loan` e rejeita os pedidos
+ *   pendentes desse tipo (o empréstimo já ATIVO segue amortizando até quitar).
+ * - Religar: reativa as recompensas `loan` da casa.
+ */
+async function applyLoanEnabledChange(
+  houseId: string,
+  adminId: string,
+  enabled: boolean
+): Promise<void> {
+  const admin = createAdminClient()
+
+  const { error: toggleError } = await admin
+    .from('rewards')
+    .update({ active: enabled })
+    .eq('house_id', houseId)
+    .eq('type', 'loan')
+  if (toggleError) {
+    console.error('[SETTINGS] Falha ao (des)ativar recompensas de empréstimo:', toggleError)
+  }
+
+  if (enabled) return
+
+  const { data: pending } = await admin
+    .from('reward_redemptions')
+    .select('id, profile_id, rewards!inner(title, type)')
+    .eq('house_id', houseId)
+    .eq('status', 'PENDING')
+    .eq('rewards.type', 'loan')
+
+  const ids = (pending ?? []).map((row) => row.id)
+  if (ids.length === 0) return
+
+  await admin
+    .from('reward_redemptions')
+    .update({
+      status: 'REJECTED',
+      approved_by: adminId,
+      resolved_at: new Date().toISOString(),
+    })
+    .in('id', ids)
+    .eq('status', 'PENDING')
+
+  for (const row of pending ?? []) {
+    const title = (row as { rewards?: { title?: string } }).rewards?.title
+    await notifyUser(admin, {
+      houseId,
+      recipientId: row.profile_id,
+      actorId: adminId,
+      type: 'REDEMPTION_REJECTED',
+      title: 'Pedido de empréstimo rejeitado',
+      body: title
+        ? `Os empréstimos foram desativados pela casa. Seu pedido de "${title}" foi cancelado.`
+        : 'Os empréstimos foram desativados pela casa. Seu pedido foi cancelado.',
+      link: '/rewards',
+    })
+  }
+}
+
+/**
  * ADMIN salva a configuração de uma chave da casa ativa. A autorização é
  * derivada da sessão + membresia ADMIN (nunca do cliente) — mesmo padrão de
  * `assertAdminCanManage`. A escrita é um upsert por `(house_id, key)` com
@@ -124,11 +187,25 @@ export async function updateHouseSettings(
   const guard = await assertActiveHouseAdmin()
   if (!guard.ok) return guard
 
+  // Lido ANTES da escrita: a transição do toggle de empréstimo dispara efeitos
+  // colaterais (inativar recompensas, rejeitar pedidos pendentes).
+  const previousLoanEnabled =
+    key === 'reward_pricing'
+      ? (await getHouseRewardPricingSettings(guard.houseId)).loanEnabled
+      : null
+
   const value = validateSettings(key, patch)
   if (!value.ok) return value
 
   const written = await writeHouseSetting(guard.houseId, guard.userId, key, value.value)
   if (!written.ok) return written
+
+  if (key === 'reward_pricing' && previousLoanEnabled !== null) {
+    const nextLoanEnabled = (value.value as RewardPricingSettings).loanEnabled
+    if (previousLoanEnabled !== nextLoanEnabled) {
+      await applyLoanEnabledChange(guard.houseId, guard.userId, nextLoanEnabled)
+    }
+  }
 
   revalidatePath('/dashboard/admin/settings')
   // As rotas `/tasks`, `/rewards`, `/achievements` e `/chest` são shells
@@ -243,12 +320,18 @@ function validateRewardPricing(patch: Record<string, unknown>): SettingsResult {
     }
   }
 
+  const loanEnabled = patch.loanEnabled ?? base.loanEnabled
+  if (typeof loanEnabled !== 'boolean') {
+    return { ok: false, error: 'O toggle de empréstimo deve ser ligado ou desligado.' }
+  }
+
   base.noIncreaseMax = noIncreaseMax
   base.midMax = midMax
   base.midRate = midRate
   base.highRate = highRate
   base.minBump = minBump
   base.loanMinInterestRate = loanMinInterestRate
+  base.loanEnabled = loanEnabled
 
   return { ok: true, value: base }
 }
