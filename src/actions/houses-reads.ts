@@ -20,6 +20,8 @@ export type HouseMemberView = {
   points: number
   role: 'ADMIN' | 'DEPENDENT'
   lastAccess: string | null
+  /** Restante do empréstimo ativo (exibido ao lado do nome), ou null. */
+  activeLoanRemaining: number | null
 }
 
 export type HousesBundle = {
@@ -124,11 +126,28 @@ export async function getHousesBundle(): Promise<HousesBundle> {
           fullName: info?.full_name ?? 'Sem nome',
           username: info?.username ?? null,
           avatarUrl: info?.avatar_url ?? null,
-           points: info?.points ?? 0,
-           role: member.role,
-           lastAccess: lastAccessById.get(member.profile_id) ?? null,
-         }
+          points: info?.points ?? 0,
+          role: member.role,
+          lastAccess: lastAccessById.get(member.profile_id) ?? null,
+          activeLoanRemaining: null,
+        }
       }) ?? []
+
+    // Empréstimos ativos da casa (para exibir o restante no gerenciador).
+    if (profileIds.length > 0) {
+      const { data: activeLoans } = await admin
+        .from('dependent_loans')
+        .select('dependent_id, remaining_amount')
+        .in('dependent_id', profileIds)
+        .eq('status', 'active')
+      const loanByDependent = new Map(
+        (activeLoans ?? []).map((loan) => [loan.dependent_id, loan.remaining_amount])
+      )
+      members = members.map((member) => ({
+        ...member,
+        activeLoanRemaining: loanByDependent.get(member.profileId) ?? null,
+      }))
+    }
 
     activePunishments = await getHouseActivePunishments(activeHouse.id)
     const houseTimezone = await getHouseTimezoneSettings(activeHouse.id)

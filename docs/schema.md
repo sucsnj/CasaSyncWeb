@@ -68,9 +68,12 @@ As migrações SQL **não ficam commitadas** (`supabase/*.sql` é gitignore; sem
 | house_id | uuid FK → houses | |
 | active | bool | `true` (default) = ativa; `false` = desativada pelo ADMIN (indisponível, nunca excluída; guard em `requestRedemption`) |
 | title / description | text | |
-| points_cost | int | originalmente `cost` → renomeada |
+| points_cost | int | originalmente `cost` → renomeada; 0 em recompensas de empréstimo |
 | emoji | text | |
 | image_url | text | |
+| type | text | nullable; `'loan'` = recompensa de empréstimo (SQL em `docs/sql/reward_loans.sql`) |
+| loan_amount | int | nullable; valor creditado no empréstimo |
+| loan_installment | int | nullable; parcela amortizada por tarefa aprovada |
 | created_by | uuid FK → profiles | |
 | created_at / updated_at | timestamptz | |
 
@@ -97,6 +100,19 @@ As migrações SQL **não ficam commitadas** (`supabase/*.sql` é gitignore; sem
 | points_cost | int | nullable (`?? 5` ao aprovar) |
 | image_url | text | |
 | status | text | `PENDING` \| `APPROVED` \| `REJECTED` |
+| created_at / updated_at | timestamptz | |
+
+### dependent_loans
+Controle do empréstimo de pontos **por dependente** (SQL em `docs/sql/reward_loans.sql`).
+| coluna | tipo | notas |
+|---|---|---|
+| id | uuid PK | |
+| dependent_id | uuid FK → profiles | dono da dívida |
+| reward_id | uuid FK → rewards | recompensa de empréstimo que originou |
+| initial_amount | int | valor emprestado |
+| remaining_amount | int | restante até quitar |
+| installment_amount | int | parcela por tarefa aprovada (congelada na aprovação) |
+| status | text | `active` \| `paid` (unique parcial: 1 `active` por dependente) |
 | created_at / updated_at | timestamptz | |
 
 ### notifications

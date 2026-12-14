@@ -30,6 +30,7 @@ import {
   getHouseTextLimitsSettings,
 } from '@/utils/house-settings'
 import { getTaskCurrentPoints, getTaskDecayStart } from '@/utils/task-decay'
+import { computeLoanDeduction } from '@/utils/loan'
 import {
   attachmentTypeFromName,
   validateTaskAttachment,
@@ -228,6 +229,50 @@ async function adjustPoints(
   // Contenção extrema (2 colisões seguidas): a tarefa volta ao estado
   // anterior pelo rollback do chamador — nunca fica aprovada sem crédito.
   return 'failed'
+}
+
+/**
+ * Amortização do empréstimo ativo do dependente ao aprovar uma tarefa:
+ * desconta `min(installment_amount, remaining_amount)` do saldo (que pode
+ * ficar negativo), reduz o restante e marca `paid` ao zerar.
+ */
+async function amortizeActiveLoan(
+  admin: ReturnType<typeof createAdminClient>,
+  dependentId: string
+): Promise<{ deducted: number; remaining: number; paid: boolean } | { error: string }> {
+  const { data: loan } = await admin
+    .from('dependent_loans')
+    .select('id, remaining_amount, installment_amount')
+    .eq('dependent_id', dependentId)
+    .eq('status', 'active')
+    .maybeSingle()
+  if (!loan) return { deducted: 0, remaining: 0, paid: false }
+
+  const remaining = Math.max(0, Math.trunc(loan.remaining_amount ?? 0))
+  const installment = Math.max(1, Math.trunc(loan.installment_amount ?? 1))
+  const deduction = computeLoanDeduction(remaining, installment)
+  if (deduction <= 0) return { deducted: 0, remaining, paid: remaining === 0 }
+
+  const debit = await adjustPoints(admin, dependentId, -deduction)
+  if (debit !== 'credited') return { error: 'Falha ao amortizar empréstimo.' }
+
+  const newRemaining = Math.max(0, remaining - deduction)
+  const { error } = await admin
+    .from('dependent_loans')
+    .update({
+      remaining_amount: newRemaining,
+      status: newRemaining === 0 ? 'paid' : 'active',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', loan.id)
+    .eq('status', 'active')
+
+  if (error) {
+    // Best-effort: devolve o débito se o restante não gravou.
+    await adjustPoints(admin, dependentId, deduction)
+    return { error: 'Falha ao atualizar empréstimo após amortização.' }
+  }
+  return { deducted: deduction, remaining: newRemaining, paid: newRemaining === 0 }
 }
 
 /** Detecta fuso embutido no fim da string (Z ou ±HH:MM). */
@@ -955,7 +1000,7 @@ export async function approveTask(taskId: string): Promise<ActionResult> {
     // Rollback: devolve a tarefa ao estado anterior para não perder o histórico.
     // `.eq('status','APPROVED')` para o rollback não sobrescrever o que outro
     // ADMIN mexeu na janela entre a transição e esta tentativa de crédito (ex.:
-    // um `restoreTask` parallelo já devolveu a tarefa para `PENDING`).
+    // um `restoreTask` paralelo já devolveu a tarefa para `PENDING`).
     await admin
       .from('tasks')
       .update({ status: 'COMPLETED' })
@@ -968,6 +1013,17 @@ export async function approveTask(taskId: string): Promise<ActionResult> {
           ? 'Dependente não encontrado. Crédito revertido.'
           : 'Falha ao creditar pontos. Tarefa revertida.',
     }
+  }
+
+  const amort = await amortizeActiveLoan(admin, task.assigned_to)
+  if ('error' in amort) {
+    await adjustPoints(admin, task.assigned_to, -currentPoints)
+    await admin
+      .from('tasks')
+      .update({ status: 'COMPLETED' })
+      .eq('id', taskId)
+      .eq('status', 'APPROVED')
+    return { ok: false, error: `${amort.error} Tarefa revertida.` }
   }
 
   await notifyUser(admin, {
@@ -1495,6 +1551,17 @@ export async function adminCompleteTask(taskId: string): Promise<ActionResult> {
           ? 'Dependente não encontrado. Crédito revertido.'
           : 'Falha ao creditar pontos. Tarefa revertida.',
     }
+  }
+
+  const amort = await amortizeActiveLoan(admin, task.assigned_to)
+  if ('error' in amort) {
+    await adjustPoints(admin, task.assigned_to, -currentPoints)
+    await admin
+      .from('tasks')
+      .update({ status: task.status, completed_by: null, completed_at: null })
+      .eq('id', taskId)
+      .eq('status', 'APPROVED')
+    return { ok: false, error: `${amort.error} Tarefa revertida.` }
   }
 
   await notifyUser(admin, {

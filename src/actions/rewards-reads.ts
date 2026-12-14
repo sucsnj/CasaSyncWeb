@@ -60,6 +60,8 @@ export type RewardsDependentBundle = RewardsBundleBase & {
   points: number
   /** Fuso da casa (IANA) — o cliente calcula fronteiras de dia/mês ao vivo. */
   timezone: string
+  /** Empréstimo ativo do dependente (exibido ao lado do saldo), ou null. */
+  activeLoan: { remaining_amount: number; installment_amount: number } | null
 }
 
 export type RewardsBundle = RewardsAdminBundle | RewardsDependentBundle
@@ -217,6 +219,15 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
   if (profileError || !profileRow) throw new Error('READ_FAILED')
   const points = profileRow.points
 
+  // Empréstimo ativo (tabela pode não existir até a migration ser aplicada:
+  // nesse caso o read falha em silêncio e a UI segue sem dívida).
+  const { data: activeLoan } = await admin
+    .from('dependent_loans')
+    .select('remaining_amount, installment_amount')
+    .eq('dependent_id', access.userId)
+    .eq('status', 'active')
+    .maybeSingle()
+
   return {
     role: 'DEPENDENT',
     houseId,
@@ -226,5 +237,11 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
     textLimits,
     points,
     timezone,
+    activeLoan: activeLoan
+      ? {
+          remaining_amount: activeLoan.remaining_amount,
+          installment_amount: activeLoan.installment_amount,
+        }
+      : null,
   }
 }

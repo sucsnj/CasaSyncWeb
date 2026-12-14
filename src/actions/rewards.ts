@@ -227,10 +227,13 @@ async function readRewardWithLimits(
   active: boolean
   daily_limit: number
   monthly_limit: number
+  type: string | null
+  loan_amount: number | null
+  loan_installment: number | null
 } | null> {
   const { data, error } = await admin
     .from('rewards')
-    .select('id, house_id, title, points_cost, active, daily_limit, monthly_limit')
+    .select('id, house_id, title, points_cost, active, daily_limit, monthly_limit, type, loan_amount, loan_installment')
     .eq('id', rewardId)
     .maybeSingle()
 
@@ -243,7 +246,7 @@ async function readRewardWithLimits(
     .maybeSingle()
 
   if (!fallback) return null
-  return { ...fallback, daily_limit: 0, monthly_limit: 0 }
+  return { ...fallback, daily_limit: 0, monthly_limit: 0, type: null, loan_amount: null, loan_installment: null }
 }
 
 /**
@@ -283,7 +286,14 @@ export async function requestRedemption(rewardId: string): Promise<ActionResult>
     .eq('id', user.id)
     .maybeSingle()
 
-  if (!dependent || dependent.points < reward.points_cost) {
+  const isLoan = isLoanRewardType((reward as { type?: string | null }).type)
+  if (isLoan) {
+    const block = await getDependentLoanBlockState(admin, user.id)
+    const blockMsg = loanBlockedMessage(block)
+    if (blockMsg) {
+      return { ok: false, error: blockMsg }
+    }
+  } else if (!dependent || dependent.points < reward.points_cost) {
     return { ok: false, error: 'Saldo de pontos insuficiente.' }
   }
 
@@ -396,8 +406,10 @@ export async function requestRedemption(rewardId: string): Promise<ActionResult>
     side: 'ADMINS',
     excludeUserId: user.id,
     type: 'REDEMPTION_REQUESTED',
-    title: 'Novo resgate',
-    body: `${profile?.full_name ?? 'O dependente'} resgatou "${reward.title}" (${reward.points_cost} pts).`,
+    title: isLoan ? 'Novo pedido de empréstimo' : 'Novo resgate',
+    body: isLoan
+      ? `${profile?.full_name ?? 'O dependente'} pediu o empréstimo "${reward.title}" (${(reward as { loan_amount?: number | null }).loan_amount ?? 0} pts).`
+      : `${profile?.full_name ?? 'O dependente'} resgatou "${reward.title}" (${reward.points_cost} pts).`,
     link: '/rewards',
   }
 
@@ -463,8 +475,23 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     .eq('id', redemption.profile_id)
     .maybeSingle()
 
-  if (!dependent || dependent.points < redemption.points_cost) {
+  const { data: rewardForLoan } = await admin
+    .from('rewards')
+    .select('id, points_cost, type, loan_amount, loan_installment, title, active')
+    .eq('id', redemption.reward_id)
+    .maybeSingle()
+
+  const isLoan = isLoanRewardType(rewardForLoan?.type)
+  if (!isLoan && (!dependent || dependent.points < redemption.points_cost)) {
     return { ok: false, error: 'Saldo insuficiente. Rejeite ou reavalie o pedido.' }
+  }
+  if (isLoan) {
+    const block = await getDependentLoanBlockState(admin, redemption.profile_id)
+    const blockMsg = loanBlockedMessage(block)
+    if (blockMsg) return { ok: false, error: blockMsg }
+    if (!rewardForLoan?.loan_amount || !rewardForLoan?.loan_installment) {
+      return { ok: false, error: 'Configuração de empréstimo inválida nesta recompensa.' }
+    }
   }
 
   const { data: resolved, error: redeemError } = await admin
@@ -482,9 +509,81 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     return { ok: false, error: 'Resgate já resolvido por outra solicitação.' }
   }
 
+  if (isLoan && rewardForLoan) {
+    const loanAmount = Math.trunc(Number(rewardForLoan.loan_amount))
+    const installment = Math.trunc(Number(rewardForLoan.loan_installment))
+    // Crédito com update guardado (read-modify-write + retry): sem o guard,
+    // uma aprovação de tarefa concorrente perderia o crédito do empréstimo.
+    let credited = false
+    for (let attempt = 0; attempt < 2 && !credited; attempt++) {
+      const { data: currentProfile } = await admin
+        .from('profiles')
+        .select('points')
+        .eq('id', redemption.profile_id)
+        .maybeSingle()
+      if (!currentProfile) break
+      const current = currentProfile.points ?? 0
+      const { data: creditedRows, error: creditError } = await admin
+        .from('profiles')
+        .update({ points: current + loanAmount })
+        .eq('id', redemption.profile_id)
+        .eq('points', current)
+        .select('id')
+      if (creditError) break
+      credited = !!creditedRows && creditedRows.length > 0
+    }
+    if (!credited) {
+      await admin
+        .from('reward_redemptions')
+        .update({ status: 'PENDING', approved_by: null, resolved_at: null })
+        .eq('id', redemptionId)
+      return { ok: false, error: 'Falha ao creditar o empréstimo. Resgate revertido.' }
+    }
+
+    const { error: loanError } = await admin.from('dependent_loans').insert({
+      dependent_id: redemption.profile_id,
+      reward_id: rewardForLoan.id,
+      initial_amount: loanAmount,
+      remaining_amount: loanAmount,
+      installment_amount: installment,
+      status: 'active',
+    })
+    if (loanError) {
+      // rollback best-effort
+      const bal = (await admin.from('profiles').select('points').eq('id', redemption.profile_id).maybeSingle()).data?.points ?? 0
+      await admin.from('profiles').update({ points: Math.trunc(bal) - loanAmount }).eq('id', redemption.profile_id)
+      await admin.from('reward_redemptions').update({ status: 'PENDING', approved_by: null, resolved_at: null }).eq('id', redemptionId)
+      return { ok: false, error: 'Falha ao criar o empréstimo ativo. Resgate revertido.' }
+    }
+
+    await admin
+      .from('rewards')
+      .update({ active: false })
+      .eq('house_id', activeHouse.id)
+      .eq('type', 'loan')
+
+    const notifInput: NotifyInput & { recipientId: string } = {
+      houseId: activeHouse.id,
+      recipientId: redemption.profile_id,
+      actorId: auth.adminId,
+      type: 'REDEMPTION_APPROVED',
+      title: 'Empréstimo aprovado',
+      body: `Seu empréstimo "${rewardForLoan.title}" foi aprovado. +${loanAmount} pts. Parcela: ${installment} pts por tarefa aprovada.`,
+      link: '/rewards',
+    }
+    await notifyUser(admin, notifInput, { dispatchPush: false })
+    try {
+      await sendPushToUser(redemption.profile_id, toPushPayload(notifInput))
+    } catch (err) {
+      console.error('[PUSH] Falha ao disparar push na aprovação de empréstimo:', err)
+    }
+    revalidatePath('/dashboard/dependent')
+    return { ok: true, message: 'Empréstimo aprovado, saldo creditado e recompensa desativada.' }
+  }
+
   const { data: debited, error: debitError } = await admin
     .from('profiles')
-    .update({ points: dependent.points - redemption.points_cost })
+    .update({ points: (dependent?.points ?? 0) - redemption.points_cost })
     .eq('id', redemption.profile_id)
     .gte('points', redemption.points_cost)
     .select('id')
@@ -530,7 +629,7 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
         .eq('id', redemptionId)
       await admin
         .from('profiles')
-        .update({ points: dependent.points })
+        .update({ points: dependent?.points ?? 0 })
         .eq('id', redemption.profile_id)
       return {
         ok: false,
@@ -708,6 +807,23 @@ export async function updateReward(
   const auth = await assertAdminCanManage(admin, activeHouse.id)
   if (!auth.ok) return auth
 
+  const { data: reward } = await admin
+    .from('rewards')
+    .select('house_id, type, loan_amount, loan_installment, points_cost')
+    .eq('id', rewardId)
+    .maybeSingle()
+
+  if (!reward || reward.house_id !== activeHouse.id) {
+    return { ok: false, error: 'Recompensa não encontrada nesta casa.' }
+  }
+
+  const nextType = ('type' in patch ? patch.type : reward.type) ?? null
+  const isLoan = isLoanRewardType(nextType)
+  if (isLoan) {
+    const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
+    if (blocked) return { ok: false, error: blocked }
+  }
+
   const updates: RewardPatch = {}
   if ('title' in patch) {
     const title = patch.title?.trim()
@@ -724,12 +840,12 @@ export async function updateReward(
     if (descriptionError) return { ok: false, error: descriptionError }
     updates.description = patch.description?.trim() || null
   }
-  if ('points_cost' in patch) {
-    const cost = patch.points_cost
-    if (cost === undefined || cost <= 0) {
+  if ('points_cost' in patch || 'type' in patch) {
+    const cost = isLoan ? 0 : Number(patch.points_cost ?? reward.points_cost)
+    if (!isLoan && (!Number.isFinite(cost) || cost <= 0)) {
       return { ok: false, error: 'O custo deve ser maior que zero.' }
     }
-    updates.points_cost = cost
+    updates.points_cost = isLoan ? 0 : cost
   }
   if ('emoji' in patch) {
     updates.emoji = patch.emoji?.trim().slice(0, 8) || null
@@ -749,14 +865,19 @@ export async function updateReward(
     if (limitError) return { ok: false, error: limitError }
     updates.monthly_limit = limit
   }
+  if ('type' in patch || 'loan_amount' in patch || 'loan_installment' in patch) {
+    const loanAmount = isLoan ? Math.trunc(Number(patch.loan_amount ?? reward.loan_amount)) : null
+    const loanInstallment = isLoan ? Math.trunc(Number(patch.loan_installment ?? reward.loan_installment)) : null
+    if (isLoan) {
+      const loanError = validateLoanRewardInput({ type: 'loan', loanAmount, loanInstallment })
+      if (loanError) return { ok: false, error: loanError }
+    }
+    updates.type = isLoan ? 'loan' : null
+    updates.loan_amount = isLoan ? loanAmount : null
+    updates.loan_installment = isLoan ? loanInstallment : null
+  }
 
   if (Object.keys(updates).length === 0) return { ok: true }
-
-  const { data: reward } = await admin
-    .from('rewards')
-    .select('house_id')
-    .eq('id', rewardId)
-    .maybeSingle()
 
   if (!reward || reward.house_id !== activeHouse.id) {
     return { ok: false, error: 'Recompensa não encontrada nesta casa.' }
@@ -790,12 +911,17 @@ export async function setRewardActive(
 
   const { data: reward } = await admin
     .from('rewards')
-    .select('id, house_id, title')
+    .select('id, house_id, title, type')
     .eq('id', rewardId)
     .maybeSingle()
 
   if (!reward || reward.house_id !== activeHouse.id) {
     return { ok: false, error: 'Recompensa não encontrada nesta casa.' }
+  }
+
+  if (active && isLoanRewardType(reward.type)) {
+    const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
+    if (blocked) return { ok: false, error: blocked }
   }
 
   const { error } = await admin
@@ -959,4 +1085,87 @@ export async function resolveRewardSuggestion(
   }
 
   return { ok: true, message: approve ? 'Sugestão aprovada e recompensa criada.' : 'Sugestão rejeitada.' }
+}
+
+/**
+ * ADMIN quita manualmente o empréstimo ativo de um dependente: desconta todo o
+ * `remaining_amount` de uma vez (o saldo pode ficar negativo) e marca o
+ * empréstimo como `paid`, liberando a gestão das recompensas de empréstimo.
+ */
+export async function quitDependentLoan(dependentId: string): Promise<ActionResult> {
+  const activeHouse = await getActiveAdminHouse()
+  if (!activeHouse) return { ok: false, error: 'Selecione uma casa primeiro.' }
+
+  const admin = createAdminClient()
+  const auth = await assertAdminCanManage(admin, activeHouse.id)
+  if (!auth.ok) return auth
+
+  // O dependente precisa pertencer à casa ativa.
+  const { data: member } = await admin
+    .from('house_members')
+    .select('profile_id')
+    .eq('house_id', activeHouse.id)
+    .eq('profile_id', dependentId)
+    .eq('role', 'DEPENDENT')
+    .maybeSingle()
+  if (!member) return { ok: false, error: 'Dependente não encontrado nesta casa.' }
+
+  const { data: loan } = await admin
+    .from('dependent_loans')
+    .select('id, remaining_amount, status')
+    .eq('dependent_id', dependentId)
+    .eq('status', 'active')
+    .maybeSingle()
+  if (!loan) return { ok: false, error: 'Este dependente não possui empréstimo ativo.' }
+
+  const remaining = Math.max(0, Math.trunc(loan.remaining_amount ?? 0))
+
+  if (remaining > 0) {
+    // Débito guardado (mesmo padrão de `adjustPoints` em actions/tasks.ts).
+    let debited = false
+    for (let attempt = 0; attempt < 2 && !debited; attempt++) {
+      const { data: currentProfile } = await admin
+        .from('profiles')
+        .select('points')
+        .eq('id', dependentId)
+        .maybeSingle()
+      if (!currentProfile) break
+      const current = currentProfile.points ?? 0
+      const { data: debitedRows, error: debitError } = await admin
+        .from('profiles')
+        .update({ points: current - remaining })
+        .eq('id', dependentId)
+        .eq('points', current)
+        .select('id')
+      if (debitError) break
+      debited = !!debitedRows && debitedRows.length > 0
+    }
+    if (!debited) return { ok: false, error: 'Falha ao descontar o saldo para quitação.' }
+  }
+
+  const { data: settled, error } = await admin
+    .from('dependent_loans')
+    .update({ remaining_amount: 0, status: 'paid', updated_at: new Date().toISOString() })
+    .eq('id', loan.id)
+    .eq('status', 'active')
+    .select('id')
+
+  if (error || !settled || settled.length === 0) {
+    if (remaining > 0) {
+      // Best-effort: devolve o débito se a quitação não gravou.
+      const { data: p } = await admin.from('profiles').select('points').eq('id', dependentId).maybeSingle()
+      await admin
+        .from('profiles')
+        .update({ points: Math.trunc(p?.points ?? 0) + remaining })
+        .eq('id', dependentId)
+    }
+    return { ok: false, error: 'Falha ao quitar o empréstimo.' }
+  }
+
+  revalidatePath('/dashboard/admin/houses')
+  revalidatePath('/dashboard/dependent')
+  return {
+    ok: true,
+    message: remaining > 0 ? `Empréstimo quitado. −${remaining} pts.` : 'Empréstimo quitado.',
+  }
 }
