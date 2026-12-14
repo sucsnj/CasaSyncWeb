@@ -26,6 +26,7 @@ import {
   validateRewardLimit,
   type RedemptionForLimit,
 } from '@/utils/reward-limits'
+import { isLoanRewardType, validateLoanRewardInput } from '@/utils/loan'
 import { zonedDayStart, zonedMonthStart } from '@/utils/timezone'
 import type { RewardPricingSettings } from '@/utils/settings'
 import { sendPushToHouseAdmins, sendPushToUser } from './push'
@@ -42,6 +43,9 @@ type CreateRewardInput = {
   dailyLimit?: number
   /** Limite de resgates por mês (0 = ilimitado). */
   monthlyLimit?: number
+  type?: 'loan' | null
+  loanAmount?: number | null
+  loanInstallment?: number | null
 }
 
 export type RewardPatch = {
@@ -54,6 +58,9 @@ export type RewardPatch = {
   daily_limit?: number
   /** Limite de resgates por mês (0 = ilimitado). */
   monthly_limit?: number
+  type?: 'loan' | null
+  loan_amount?: number | null
+  loan_installment?: number | null
 }
 
 async function assertAdminCanManage(
@@ -81,6 +88,55 @@ async function assertAdminCanManage(
   return { ok: true, adminId: user.id }
 }
 
+type LoanBlockState = { activeLoan: boolean; pendingLoanRequest: boolean }
+
+async function getDependentLoanBlockState(
+  admin: ReturnType<typeof createAdminClient>,
+  dependentId: string
+): Promise<LoanBlockState> {
+  const [{ data: activeLoan }, { data: pendingLoanReq }] = await Promise.all([
+    admin
+      .from('dependent_loans')
+      .select('id')
+      .eq('dependent_id', dependentId)
+      .eq('status', 'active')
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from('reward_redemptions')
+      .select('id, rewards!inner(type)')
+      .eq('profile_id', dependentId)
+      .eq('status', 'PENDING')
+      .eq('rewards.type', 'loan')
+      .limit(1)
+      .maybeSingle(),
+  ])
+  return { activeLoan: !!activeLoan, pendingLoanRequest: !!pendingLoanReq }
+}
+
+function loanBlockedMessage(state: LoanBlockState): string | null {
+  if (state.activeLoan) return 'Este dependente já possui um empréstimo ativo. Quite o empréstimo antes de gerenciar recompensas de empréstimo.'
+  if (state.pendingLoanRequest) return 'Existe um pedido de empréstimo aguardando aprovação para este dependente.'
+  return null
+}
+
+async function hasHouseLoanBlockedDependent(
+  admin: ReturnType<typeof createAdminClient>,
+  houseId: string
+): Promise<string | null> {
+  const { data: depMembers } = await admin
+    .from('house_members')
+    .select('profile_id')
+    .eq('house_id', houseId)
+    .eq('role', 'DEPENDENT')
+  for (const dep of depMembers ?? []) {
+    const state = await getDependentLoanBlockState(admin, dep.profile_id)
+    const msg = loanBlockedMessage(state)
+    if (msg) return msg
+  }
+  return null
+}
+
 export async function createReward(input: CreateRewardInput): Promise<ActionResult> {
   const activeHouse = await getActiveAdminHouse()
   if (!activeHouse) return { ok: false, error: 'Selecione uma casa primeiro.' }
@@ -91,7 +147,8 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
 
   const title = input.title.trim()
   if (!title) return { ok: false, error: 'Informe o título da recompensa.' }
-  if (input.pointsCost <= 0) {
+  const isLoan = isLoanRewardType(input.type)
+  if (!isLoan && input.pointsCost <= 0) {
     return { ok: false, error: 'O custo deve ser maior que zero.' }
   }
 
@@ -102,6 +159,15 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
   if (dailyLimitError) return { ok: false, error: dailyLimitError }
   const monthlyLimitError = validateRewardLimit(monthlyLimit, 'mensal')
   if (monthlyLimitError) return { ok: false, error: monthlyLimitError }
+
+  const loanAmount = isLoan ? Math.trunc(Number(input.loanAmount)) : null
+  const loanInstallment = isLoan ? Math.trunc(Number(input.loanInstallment)) : null
+  if (isLoan) {
+    const loanError = validateLoanRewardInput({ type: 'loan', loanAmount, loanInstallment })
+    if (loanError) return { ok: false, error: loanError }
+    const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
+    if (blocked) return { ok: false, error: blocked }
+  }
 
   // Limite de caracteres da descrição (chave `text_limits`, 0 = sem limite).
   const limits = await getHouseTextLimitsSettings(activeHouse.id)
@@ -116,11 +182,14 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
     house_id: activeHouse.id,
     title,
     description: input.description?.trim() ? input.description.trim() : null,
-    points_cost: input.pointsCost,
+    points_cost: isLoan ? 0 : input.pointsCost,
     emoji: input.emoji?.trim() ? input.emoji.trim().slice(0, 8) : null,
     image_url: input.imageUrl?.trim() ? input.imageUrl.trim() : null,
     daily_limit: dailyLimit,
     monthly_limit: monthlyLimit,
+    type: isLoan ? 'loan' : null,
+    loan_amount: isLoan ? loanAmount : null,
+    loan_installment: isLoan ? loanInstallment : null,
     created_by: auth.adminId,
   })
 

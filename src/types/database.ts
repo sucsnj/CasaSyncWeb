@@ -1,4 +1,4 @@
-export type Json =
+﻿export type Json =
   | string
   | number
   | boolean
@@ -275,8 +275,14 @@ export interface Database {
           image_url: string | null
           /** Limite de resgates por dia (0 = ilimitado) - ver ADR-0028. */
           daily_limit: number
-          /** Limite de resgates por mês (0 = ilimitado) - ver ADR-0028. */
+          /** Limite de resgates por mÃªs (0 = ilimitado) - ver ADR-0028. */
           monthly_limit: number
+          /** `loan` = emprÃ©stimo de pontos; null = recompensa genÃ©rica. */
+          type: 'loan' | null
+          /** Montante creditado na aprovaÃ§Ã£o (somente loan). */
+          loan_amount: number | null
+          /** Parcela abatida por tarefa aprovada (somente loan). */
+          loan_installment: number | null
           created_by: string
           created_at: string
           updated_at: string
@@ -292,6 +298,9 @@ export interface Database {
           image_url?: string | null
           daily_limit?: number
           monthly_limit?: number
+          type?: 'loan' | null
+          loan_amount?: number | null
+          loan_installment?: number | null
           created_by: string
           created_at?: string
           updated_at?: string
@@ -307,6 +316,9 @@ export interface Database {
           image_url?: string | null
           daily_limit?: number
           monthly_limit?: number
+          type?: 'loan' | null
+          loan_amount?: number | null
+          loan_installment?: number | null
           created_by?: string
           created_at?: string
           updated_at?: string
@@ -443,7 +455,58 @@ export interface Database {
           },
         ]
       }
-chest_items: {
+      dependent_loans: {
+        Row: {
+          id: string
+          dependent_id: string
+          reward_id: string
+          initial_amount: number
+          remaining_amount: number
+          installment_amount: number
+          status: 'active' | 'paid'
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          dependent_id: string
+          reward_id: string
+          initial_amount: number
+          remaining_amount: number
+          installment_amount: number
+          status?: 'active' | 'paid'
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          dependent_id?: string
+          reward_id?: string
+          initial_amount?: number
+          remaining_amount?: number
+          installment_amount?: number
+          status?: 'active' | 'paid'
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'dependent_loans_dependent_id_fkey'
+            columns: ['dependent_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'dependent_loans_reward_id_fkey'
+            columns: ['reward_id']
+            isOneToOne: false
+            referencedRelation: 'rewards'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      chest_items: {
         Row: {
           id: string
           house_id: string
