@@ -24,6 +24,9 @@ export const DEFAULT_LOAN_INTEREST_PERCENT = 20
 
 /** Normaliza o percentual configurado: inteiro e nunca abaixo do piso (5%). */
 export function sanitizeLoanInterestPercent(value: unknown): number {
+  if (value === null || value === undefined || value === '') {
+    return DEFAULT_LOAN_INTEREST_PERCENT
+  }
   const parsed = Number(value)
   if (!Number.isFinite(parsed)) return DEFAULT_LOAN_INTEREST_PERCENT
   return Math.max(LOAN_MIN_INTEREST_PERCENT, Math.trunc(parsed))

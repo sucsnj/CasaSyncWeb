@@ -88,6 +88,7 @@ As migrações SQL **não ficam commitadas** (`supabase/*.sql` é gitignore; sem
 | status | `redemption_status` | `PENDING` \| `APPROVED` \| `REJECTED` |
 | approved_by | uuid | nullable |
 | points_cost | int | snapshot do custo no resgate |
+| loan_amount / loan_installment / loan_interest | int | nullable; snapshot dos termos do empréstimo no pedido (SQL em `docs/sql/reward_redemption_loan_snapshot.sql`); aprovação usa o snapshot |
 | resolved_at | timestamptz | |
 | created_at / updated_at | timestamptz | |
 

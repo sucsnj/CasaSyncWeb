@@ -114,11 +114,50 @@ async function writeHouseSetting(
 }
 
 /**
+ * Existe empréstimo ativo ou pedido de empréstimo pendente na casa? Usado ao
+ * religar o toggle: com dívida em aberto, as recompensas loan continuam
+ * inativas (regra de bloqueio da gestão).
+ */
+async function hasOpenLoanOrPendingRequest(
+  admin: ReturnType<typeof createAdminClient>,
+  houseId: string
+): Promise<boolean> {
+  const { data: dependents } = await admin
+    .from('house_members')
+    .select('profile_id')
+    .eq('house_id', houseId)
+    .eq('role', 'DEPENDENT')
+  const dependentIds = (dependents ?? []).map((member) => member.profile_id)
+
+  if (dependentIds.length > 0) {
+    const { data: activeLoan } = await admin
+      .from('dependent_loans')
+      .select('id')
+      .in('dependent_id', dependentIds)
+      .eq('status', 'active')
+      .limit(1)
+      .maybeSingle()
+    if (activeLoan) return true
+  }
+
+  const { data: pendingRequest } = await admin
+    .from('reward_redemptions')
+    .select('id, rewards!inner(type)')
+    .eq('house_id', houseId)
+    .eq('status', 'PENDING')
+    .eq('rewards.type', 'loan')
+    .limit(1)
+    .maybeSingle()
+  return !!pendingRequest
+}
+
+/**
  * Liga/desliga o empréstimo de pontos da casa.
  *
  * - Desligar: inativa todas as recompensas `loan` e rejeita os pedidos
  *   pendentes desse tipo (o empréstimo já ATIVO segue amortizando até quitar).
- * - Religar: reativa as recompensas `loan` da casa.
+ * - Religar: reativa as recompensas `loan` da casa, exceto se houver dívida
+ *   ativa ou pedido pendente (regra de bloqueio).
  */
 async function applyLoanEnabledChange(
   houseId: string,
@@ -127,16 +166,28 @@ async function applyLoanEnabledChange(
 ): Promise<void> {
   const admin = createAdminClient()
 
+  if (enabled) {
+    const open = await hasOpenLoanOrPendingRequest(admin, houseId)
+    if (open) return
+    const { error: reactivateError } = await admin
+      .from('rewards')
+      .update({ active: true })
+      .eq('house_id', houseId)
+      .eq('type', 'loan')
+    if (reactivateError) {
+      console.error('[SETTINGS] Falha ao reativar recompensas de empréstimo:', reactivateError)
+    }
+    return
+  }
+
   const { error: toggleError } = await admin
     .from('rewards')
-    .update({ active: enabled })
+    .update({ active: false })
     .eq('house_id', houseId)
     .eq('type', 'loan')
   if (toggleError) {
-    console.error('[SETTINGS] Falha ao (des)ativar recompensas de empréstimo:', toggleError)
+    console.error('[SETTINGS] Falha ao desativar recompensas de empréstimo:', toggleError)
   }
-
-  if (enabled) return
 
   const { data: pending } = await admin
     .from('reward_redemptions')

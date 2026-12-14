@@ -427,6 +427,16 @@ export async function requestRedemption(rewardId: string): Promise<ActionResult>
       profile_id: user.id,
       points_cost: reward.points_cost,
       status: 'PENDING',
+      // Snapshot dos termos do empréstimo: edição da recompensa ou mudança do
+      // juros mínimo depois do pedido não alteram a aprovação. Só entra em
+      // loan (resgates comuns funcionam mesmo sem a migration aplicada).
+      ...(isLoan
+        ? {
+            loan_amount: reward.loan_amount,
+            loan_installment: reward.loan_installment,
+            loan_interest: reward.loan_interest,
+          }
+        : {}),
     })
     .select('id')
     .single()
@@ -526,11 +536,34 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
   const auth = await assertAdminCanManage(admin, activeHouse.id)
   if (!auth.ok) return auth
 
-  const { data: redemption } = await admin
+  // Tenta a leitura com o snapshot do empréstimo; antes da migration aplicada
+  // a coluna não existe e cai no fallback (resgates comuns seguem funcionando).
+  const { data: redemptionFull, error: redemptionError } = await admin
     .from('reward_redemptions')
-    .select('house_id, status, profile_id, points_cost, reward_id')
+    .select('house_id, status, profile_id, points_cost, reward_id, loan_amount, loan_installment, loan_interest')
     .eq('id', redemptionId)
     .maybeSingle()
+
+  let redemption: {
+    house_id: string
+    status: string
+    profile_id: string
+    points_cost: number
+    reward_id: string
+    loan_amount: number | null
+    loan_installment: number | null
+    loan_interest: number | null
+  } | null = redemptionFull
+  if (redemptionError) {
+    const { data: fallback } = await admin
+      .from('reward_redemptions')
+      .select('house_id, status, profile_id, points_cost, reward_id')
+      .eq('id', redemptionId)
+      .maybeSingle()
+    redemption = fallback
+      ? { ...fallback, loan_amount: null, loan_installment: null, loan_interest: null }
+      : null
+  }
 
   if (!redemption || redemption.house_id !== activeHouse.id) {
     return { ok: false, error: 'Resgate não encontrado nesta casa.' }
@@ -555,6 +588,21 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
   if (!isLoan && (!dependent || dependent.points < redemption.points_cost)) {
     return { ok: false, error: 'Saldo insuficiente. Rejeite ou reavalie o pedido.' }
   }
+  // Termos CONGELADOS no pedido (`loan_*` do resgate); fallback para pedidos
+  // antigos sem snapshot. Edição da recompensa/juros mínimo depois do pedido não
+  // muda o que será aprovado.
+  const loanTerms = isLoan
+    ? {
+        amount: Math.trunc(Number(redemption.loan_amount ?? rewardForLoan?.loan_amount)),
+        installment: Math.trunc(
+          Number(redemption.loan_installment ?? rewardForLoan?.loan_installment)
+        ),
+        interest: Math.max(
+          0,
+          Math.trunc(Number(redemption.loan_interest ?? rewardForLoan?.loan_interest ?? 0))
+        ),
+      }
+    : null
   if (isLoan) {
     const { loanEnabled } = await getHouseRewardPricingSettings(activeHouse.id)
     if (!loanEnabled) {
@@ -565,7 +613,14 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     })
     const blockMsg = loanBlockedMessage(block)
     if (blockMsg) return { ok: false, error: blockMsg }
-    if (!rewardForLoan?.loan_amount || !rewardForLoan?.loan_installment) {
+    if (
+      !loanTerms ||
+      !Number.isInteger(loanTerms.amount) ||
+      loanTerms.amount < 1 ||
+      !Number.isInteger(loanTerms.installment) ||
+      loanTerms.installment < 1 ||
+      loanTerms.installment > loanTerms.amount + loanTerms.interest
+    ) {
       return { ok: false, error: 'Configuração de empréstimo inválida nesta recompensa.' }
     }
   }
@@ -585,10 +640,8 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     return { ok: false, error: 'Resgate já resolvido por outra solicitação.' }
   }
 
-  if (isLoan && rewardForLoan) {
-    const loanAmount = Math.trunc(Number(rewardForLoan.loan_amount))
-    const installment = Math.trunc(Number(rewardForLoan.loan_installment))
-    const interest = Math.max(0, Math.trunc(Number(rewardForLoan.loan_interest ?? 0)))
+  if (isLoan && rewardForLoan && loanTerms) {
+    const { amount: loanAmount, installment, interest } = loanTerms
     const totalDebt = loanTotalRepayment(loanAmount, interest)
     const credited = await adjustPointsGuarded(admin, redemption.profile_id, loanAmount)
     if (!credited) {

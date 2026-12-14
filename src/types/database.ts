@@ -353,6 +353,10 @@ export interface Database {
           status: Database['public']['Enums']['redemption_status']
           approved_by: string | null
           points_cost: number
+          /** Snapshot dos termos do empréstimo no pedido (null fora de loan). */
+          loan_amount: number | null
+          loan_installment: number | null
+          loan_interest: number | null
           resolved_at: string | null
           created_at: string
           updated_at: string
@@ -365,6 +369,9 @@ export interface Database {
           status?: Database['public']['Enums']['redemption_status']
           approved_by?: string | null
           points_cost: number
+          loan_amount?: number | null
+          loan_installment?: number | null
+          loan_interest?: number | null
           resolved_at?: string | null
           created_at?: string
           updated_at?: string
@@ -377,6 +384,9 @@ export interface Database {
           status?: Database['public']['Enums']['redemption_status']
           approved_by?: string | null
           points_cost?: number
+          loan_amount?: number | null
+          loan_installment?: number | null
+          loan_interest?: number | null
           resolved_at?: string | null
           created_at?: string
           updated_at?: string
