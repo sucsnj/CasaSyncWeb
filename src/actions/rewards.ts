@@ -92,8 +92,22 @@ type LoanBlockState = { activeLoan: boolean; pendingLoanRequest: boolean }
 
 async function getDependentLoanBlockState(
   admin: ReturnType<typeof createAdminClient>,
-  dependentId: string
+  dependentId: string,
+  options?: { excludeRedemptionId?: string }
 ): Promise<LoanBlockState> {
+  const pendingBase = admin
+    .from('reward_redemptions')
+    .select('id, rewards!inner(type)')
+    .eq('profile_id', dependentId)
+    .eq('status', 'PENDING')
+    .eq('rewards.type', 'loan')
+    .limit(1)
+  // Na APROVAÇÃO, o próprio resgate sendo aprovado ainda está PENDING: sem
+  // excluí-lo, todo pedido de empréstimo se auto-bloquearia.
+  const pendingQuery = options?.excludeRedemptionId
+    ? pendingBase.neq('id', options.excludeRedemptionId)
+    : pendingBase
+
   const [{ data: activeLoan }, { data: pendingLoanReq }] = await Promise.all([
     admin
       .from('dependent_loans')
@@ -102,14 +116,7 @@ async function getDependentLoanBlockState(
       .eq('status', 'active')
       .limit(1)
       .maybeSingle(),
-    admin
-      .from('reward_redemptions')
-      .select('id, rewards!inner(type)')
-      .eq('profile_id', dependentId)
-      .eq('status', 'PENDING')
-      .eq('rewards.type', 'loan')
-      .limit(1)
-      .maybeSingle(),
+    pendingQuery.maybeSingle(),
   ])
   return { activeLoan: !!activeLoan, pendingLoanRequest: !!pendingLoanReq }
 }
@@ -118,6 +125,35 @@ function loanBlockedMessage(state: LoanBlockState): string | null {
   if (state.activeLoan) return 'Este dependente já possui um empréstimo ativo. Quite o empréstimo antes de gerenciar recompensas de empréstimo.'
   if (state.pendingLoanRequest) return 'Existe um pedido de empréstimo aguardando aprovação para este dependente.'
   return null
+}
+
+/**
+ * Ajusta `profiles.points` somando `delta` com update guardado + retry (mesmo
+ * padrão de `adjustPoints` em actions/tasks.ts). Aceita saldo negativo.
+ */
+async function adjustPointsGuarded(
+  admin: ReturnType<typeof createAdminClient>,
+  profileId: string,
+  delta: number
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('points')
+      .eq('id', profileId)
+      .maybeSingle()
+    if (!profile) return false
+    const current = profile.points ?? 0
+    const { data: updated, error } = await admin
+      .from('profiles')
+      .update({ points: current + delta })
+      .eq('id', profileId)
+      .eq('points', current)
+      .select('id')
+    if (error) return false
+    if (updated && updated.length > 0) return true
+  }
+  return false
 }
 
 async function hasHouseLoanBlockedDependent(
@@ -288,6 +324,9 @@ export async function requestRedemption(rewardId: string): Promise<ActionResult>
 
   const isLoan = isLoanRewardType((reward as { type?: string | null }).type)
   if (isLoan) {
+    if (!reward.loan_amount || !reward.loan_installment) {
+      return { ok: false, error: 'Configuração de empréstimo inválida nesta recompensa.' }
+    }
     const block = await getDependentLoanBlockState(admin, user.id)
     const blockMsg = loanBlockedMessage(block)
     if (blockMsg) {
@@ -486,7 +525,9 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     return { ok: false, error: 'Saldo insuficiente. Rejeite ou reavalie o pedido.' }
   }
   if (isLoan) {
-    const block = await getDependentLoanBlockState(admin, redemption.profile_id)
+    const block = await getDependentLoanBlockState(admin, redemption.profile_id, {
+      excludeRedemptionId: redemptionId,
+    })
     const blockMsg = loanBlockedMessage(block)
     if (blockMsg) return { ok: false, error: blockMsg }
     if (!rewardForLoan?.loan_amount || !rewardForLoan?.loan_installment) {
@@ -512,26 +553,7 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
   if (isLoan && rewardForLoan) {
     const loanAmount = Math.trunc(Number(rewardForLoan.loan_amount))
     const installment = Math.trunc(Number(rewardForLoan.loan_installment))
-    // Crédito com update guardado (read-modify-write + retry): sem o guard,
-    // uma aprovação de tarefa concorrente perderia o crédito do empréstimo.
-    let credited = false
-    for (let attempt = 0; attempt < 2 && !credited; attempt++) {
-      const { data: currentProfile } = await admin
-        .from('profiles')
-        .select('points')
-        .eq('id', redemption.profile_id)
-        .maybeSingle()
-      if (!currentProfile) break
-      const current = currentProfile.points ?? 0
-      const { data: creditedRows, error: creditError } = await admin
-        .from('profiles')
-        .update({ points: current + loanAmount })
-        .eq('id', redemption.profile_id)
-        .eq('points', current)
-        .select('id')
-      if (creditError) break
-      credited = !!creditedRows && creditedRows.length > 0
-    }
+    const credited = await adjustPointsGuarded(admin, redemption.profile_id, loanAmount)
     if (!credited) {
       await admin
         .from('reward_redemptions')
@@ -550,8 +572,7 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
     })
     if (loanError) {
       // rollback best-effort
-      const bal = (await admin.from('profiles').select('points').eq('id', redemption.profile_id).maybeSingle()).data?.points ?? 0
-      await admin.from('profiles').update({ points: Math.trunc(bal) - loanAmount }).eq('id', redemption.profile_id)
+      await adjustPointsGuarded(admin, redemption.profile_id, -loanAmount)
       await admin.from('reward_redemptions').update({ status: 'PENDING', approved_by: null, resolved_at: null }).eq('id', redemptionId)
       return { ok: false, error: 'Falha ao criar o empréstimo ativo. Resgate revertido.' }
     }
@@ -819,9 +840,28 @@ export async function updateReward(
 
   const nextType = ('type' in patch ? patch.type : reward.type) ?? null
   const isLoan = isLoanRewardType(nextType)
+  const typeChanging = 'type' in patch && (patch.type ?? null) !== (reward.type ?? null)
   if (isLoan) {
     const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
     if (blocked) return { ok: false, error: blocked }
+  }
+  if (typeChanging) {
+    // Um resgate pendente foi criado sob as regras do tipo antigo (ex.: loan com
+    // points_cost 0). Trocar o tipo agora aprovaria o pedido com as regras
+    // erradas (recompensa grátis), então bloqueia até resolver o resgate.
+    const { data: pendingRedemption } = await admin
+      .from('reward_redemptions')
+      .select('id')
+      .eq('reward_id', rewardId)
+      .eq('status', 'PENDING')
+      .limit(1)
+      .maybeSingle()
+    if (pendingRedemption) {
+      return {
+        ok: false,
+        error: 'Não é possível alterar o tipo da recompensa enquanto houver resgates pendentes.',
+      }
+    }
   }
 
   const updates: RewardPatch = {}
@@ -866,6 +906,15 @@ export async function updateReward(
     updates.monthly_limit = limit
   }
   if ('type' in patch || 'loan_amount' in patch || 'loan_installment' in patch) {
+    if (
+      !isLoan &&
+      ((patch.loan_amount ?? null) !== null || (patch.loan_installment ?? null) !== null)
+    ) {
+      return {
+        ok: false,
+        error: 'Uma recompensa comum não pode ter valor ou parcela de empréstimo.',
+      }
+    }
     const loanAmount = isLoan ? Math.trunc(Number(patch.loan_amount ?? reward.loan_amount)) : null
     const loanInstallment = isLoan ? Math.trunc(Number(patch.loan_installment ?? reward.loan_installment)) : null
     if (isLoan) {
@@ -878,10 +927,6 @@ export async function updateReward(
   }
 
   if (Object.keys(updates).length === 0) return { ok: true }
-
-  if (!reward || reward.house_id !== activeHouse.id) {
-    return { ok: false, error: 'Recompensa não encontrada nesta casa.' }
-  }
 
   const { error } = await admin
     .from('rewards')
@@ -1121,25 +1166,7 @@ export async function quitDependentLoan(dependentId: string): Promise<ActionResu
   const remaining = Math.max(0, Math.trunc(loan.remaining_amount ?? 0))
 
   if (remaining > 0) {
-    // Débito guardado (mesmo padrão de `adjustPoints` em actions/tasks.ts).
-    let debited = false
-    for (let attempt = 0; attempt < 2 && !debited; attempt++) {
-      const { data: currentProfile } = await admin
-        .from('profiles')
-        .select('points')
-        .eq('id', dependentId)
-        .maybeSingle()
-      if (!currentProfile) break
-      const current = currentProfile.points ?? 0
-      const { data: debitedRows, error: debitError } = await admin
-        .from('profiles')
-        .update({ points: current - remaining })
-        .eq('id', dependentId)
-        .eq('points', current)
-        .select('id')
-      if (debitError) break
-      debited = !!debitedRows && debitedRows.length > 0
-    }
+    const debited = await adjustPointsGuarded(admin, dependentId, -remaining)
     if (!debited) return { ok: false, error: 'Falha ao descontar o saldo para quitação.' }
   }
 
@@ -1148,18 +1175,15 @@ export async function quitDependentLoan(dependentId: string): Promise<ActionResu
     .update({ remaining_amount: 0, status: 'paid', updated_at: new Date().toISOString() })
     .eq('id', loan.id)
     .eq('status', 'active')
+    .eq('remaining_amount', remaining)
     .select('id')
 
   if (error || !settled || settled.length === 0) {
     if (remaining > 0) {
       // Best-effort: devolve o débito se a quitação não gravou.
-      const { data: p } = await admin.from('profiles').select('points').eq('id', dependentId).maybeSingle()
-      await admin
-        .from('profiles')
-        .update({ points: Math.trunc(p?.points ?? 0) + remaining })
-        .eq('id', dependentId)
+      await adjustPointsGuarded(admin, dependentId, remaining)
     }
-    return { ok: false, error: 'Falha ao quitar o empréstimo.' }
+    return { ok: false, error: 'O empréstimo mudou durante a quitação. Tente novamente.' }
   }
 
   revalidatePath('/dashboard/admin/houses')

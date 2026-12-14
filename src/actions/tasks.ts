@@ -257,7 +257,10 @@ async function amortizeActiveLoan(
   if (debit !== 'credited') return { error: 'Falha ao amortizar empréstimo.' }
 
   const newRemaining = Math.max(0, remaining - deduction)
-  const { error } = await admin
+  // Guard de `remaining_amount`: duas aprovações simultâneas leem o mesmo
+  // restante; sem o guard, as duas debitariam a parcela mas só uma reduziria o
+  // restante. Também detecta quitação concorrente (linha some do filtro).
+  const { data: updated, error } = await admin
     .from('dependent_loans')
     .update({
       remaining_amount: newRemaining,
@@ -266,11 +269,13 @@ async function amortizeActiveLoan(
     })
     .eq('id', loan.id)
     .eq('status', 'active')
+    .eq('remaining_amount', remaining)
+    .select('id')
 
-  if (error) {
+  if (error || !updated || updated.length === 0) {
     // Best-effort: devolve o débito se o restante não gravou.
     await adjustPoints(admin, dependentId, deduction)
-    return { error: 'Falha ao atualizar empréstimo após amortização.' }
+    return { error: 'O empréstimo mudou durante a amortização.' }
   }
   return { deducted: deduction, remaining: newRemaining, paid: newRemaining === 0 }
 }
