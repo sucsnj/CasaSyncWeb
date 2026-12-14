@@ -283,6 +283,8 @@ export interface Database {
           loan_amount: number | null
           /** Parcela abatida por tarefa aprovada (somente loan). */
           loan_installment: number | null
+          /** Juros cobrados sobre o empréstimo (somente loan; total a pagar = amount + interest). */
+          loan_interest: number | null
           created_by: string
           created_at: string
           updated_at: string
@@ -301,6 +303,7 @@ export interface Database {
           type?: 'loan' | null
           loan_amount?: number | null
           loan_installment?: number | null
+          loan_interest?: number | null
           created_by: string
           created_at?: string
           updated_at?: string
@@ -319,6 +322,7 @@ export interface Database {
           type?: 'loan' | null
           loan_amount?: number | null
           loan_installment?: number | null
+          loan_interest?: number | null
           created_by?: string
           created_at?: string
           updated_at?: string

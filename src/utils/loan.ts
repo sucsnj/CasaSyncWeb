@@ -2,24 +2,55 @@ export type LoanRewardInput = {
   type?: 'loan' | null
   loanAmount?: number | null
   loanInstallment?: number | null
+  loanInterest?: number | null
 }
 
 export function isLoanRewardType(type: unknown): type is 'loan' {
   return type === 'loan'
 }
 
+/** Total que o dependente paga: valor recebido + juros. */
+export function loanTotalRepayment(amount: number, interest: number): number {
+  return Math.max(0, Math.trunc(amount)) + Math.max(0, Math.trunc(interest))
+}
+
+/** Juros mínimo: 20% arredondado PARA CIMA (inteiro) do valor do empréstimo. */
+export const LOAN_MIN_INTEREST_RATE = 0.2
+
+export function minLoanInterest(amount: number): number {
+  const value = Number.isFinite(amount) ? Math.max(0, Math.trunc(amount)) : 0
+  return Math.ceil(value * LOAN_MIN_INTEREST_RATE)
+}
+
+/**
+ * Juros efetivos: nunca abaixo do mínimo de 20%. Valor omitido, inválido ou
+ * menor que o mínimo é elevado automaticamente.
+ */
+export function normalizeLoanInterest(
+  amount: number,
+  interest: number | null | undefined
+): number {
+  const raw = Number(interest ?? 0)
+  const value = Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0
+  return Math.max(value, minLoanInterest(amount))
+}
+
 export function validateLoanRewardInput(input: LoanRewardInput): string | null {
   if (input.type !== 'loan') return null
   const amount = Number(input.loanAmount)
   const installment = Number(input.loanInstallment)
+  const interest = Number(input.loanInterest ?? 0)
   if (!Number.isInteger(amount) || amount < 1) {
     return 'Informe o valor do empréstimo (mínimo 1).'
+  }
+  if (!Number.isInteger(interest) || interest < minLoanInterest(amount)) {
+    return `Os juros devem ser no mínimo 20% do valor (${minLoanInterest(amount)} pts).`
   }
   if (!Number.isInteger(installment) || installment < 1) {
     return 'Informe a parcela por tarefa (mínimo 1).'
   }
-  if (installment > amount) {
-    return 'A parcela não pode ser maior que o valor do empréstimo.'
+  if (installment > loanTotalRepayment(amount, interest)) {
+    return 'A parcela não pode ser maior que o total (valor + juros).'
   }
   return null
 }

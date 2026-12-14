@@ -556,6 +556,21 @@ export function RewardsDependent({
                               {parseRichText(reward.description)}
                             </p>
                           ) : null}
+                          {isLoanReward(reward) ? (
+                            <div className="flex flex-col gap-0.5 text-xs text-slate-500">
+                              <span>
+                                Você recebe {reward.loan_amount ?? 0} pts e paga{' '}
+                                {(reward.loan_amount ?? 0) + (reward.loan_interest ?? 0)} pts no total
+                                {reward.loan_interest
+                                  ? ` (juros de ${reward.loan_interest} pts)`
+                                  : ''}
+                                .
+                              </span>
+                              <span>
+                                Parcela de {reward.loan_installment ?? 0} pts por tarefa aprovada.
+                              </span>
+                            </div>
+                          ) : null}
                           {limitDetails.length > 0 ? (
                             <div className="flex flex-col gap-0.5 text-xs text-slate-500">
                               {limitDetails.map((detail) => (

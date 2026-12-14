@@ -49,6 +49,7 @@ import {
   DEFAULT_TEXT_LIMITS,
 } from '@/utils/settings'
 import { rewardLimitLabel } from '@/utils/reward-limits'
+import { minLoanInterest } from '@/utils/loan'
 import {
   Card,
   CardAction,
@@ -95,7 +96,11 @@ export function RewardsAdmin({
   useKeyAction('Escape', () => setShowRewardForm(false), { enabled: showRewardForm })
   const [formError, setFormError] = useState<string | null>(null)
   const [createIsLoan, setCreateIsLoan] = useState(false)
+  const [createLoanAmount, setCreateLoanAmount] = useState('')
+  const [createLoanInterest, setCreateLoanInterest] = useState('')
   const [editIsLoan, setEditIsLoan] = useState(false)
+  const [editLoanAmount, setEditLoanAmount] = useState('')
+  const [editLoanInterest, setEditLoanInterest] = useState('')
   const [rewardEmoji, setRewardEmoji] = useState<string | null>(null)
   const [rewardImageUrl, setRewardImageUrl] = useState<string | null>(null)
   const [editingReward, setEditingReward] = useState<Reward | null>(null)
@@ -199,6 +204,7 @@ export function RewardsAdmin({
         type: createIsLoan ? 'loan' : null,
         loanAmount: createIsLoan ? Number(formData.get('loan_amount')) : null,
         loanInstallment: createIsLoan ? Number(formData.get('loan_installment')) : null,
+        loanInterest: createIsLoan ? Number(formData.get('loan_interest') ?? 0) : null,
       })
 
       if (!result.ok) {
@@ -211,6 +217,8 @@ export function RewardsAdmin({
       form.reset()
       setShowRewardForm(false)
       setCreateIsLoan(false)
+      setCreateLoanAmount('')
+      setCreateLoanInterest('')
       setRewardEmoji(null)
       setRewardImageUrl(null)
       void invalidateRewards(houseId)
@@ -236,6 +244,7 @@ export function RewardsAdmin({
         type: editIsLoan ? 'loan' : null,
         loan_amount: editIsLoan ? Number(formData.get('loan_amount')) : null,
         loan_installment: editIsLoan ? Number(formData.get('loan_installment')) : null,
+        loan_interest: editIsLoan ? Number(formData.get('loan_interest') ?? 0) : null,
       })
 
       if (!result.ok) {
@@ -428,7 +437,15 @@ export function RewardsAdmin({
                         type="checkbox"
                         className="peer sr-only"
                         checked={createIsLoan}
-                        onChange={(event) => setCreateIsLoan(event.target.checked)}
+                        onChange={(event) => {
+                          const checked = event.target.checked
+                          setCreateIsLoan(checked)
+                          if (checked && !createLoanInterest) {
+                            setCreateLoanInterest(
+                              String(minLoanInterest(Number(createLoanAmount) || 0))
+                            )
+                          }
+                        }}
                       />
                       <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50" />
                       <span className="text-sm font-medium">Recompensa do tipo Empréstimo</span>
@@ -454,6 +471,15 @@ export function RewardsAdmin({
                             step={1}
                             required
                             placeholder="Ex.: 100"
+                            value={createLoanAmount}
+                            onChange={(event) => {
+                              const value = event.target.value
+                              setCreateLoanAmount(value)
+                              const minInterest = minLoanInterest(Number(value) || 0)
+                              setCreateLoanInterest((prev) =>
+                                String(Math.max(Number(prev) || 0, minInterest))
+                              )
+                            }}
                           />
                         </div>
                         <div className="grid gap-2">
@@ -465,8 +491,32 @@ export function RewardsAdmin({
                             min={1}
                             step={1}
                             required
-                            placeholder="Ex.: 10"
+                            placeholder="Ex.: 20"
                           />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="reward-loan-interest">Juros</Label>
+                          <Input
+                            id="reward-loan-interest"
+                            name="loan_interest"
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={createLoanInterest}
+                            onChange={(event) => setCreateLoanInterest(event.target.value)}
+                            onBlur={(event) => {
+                              const minInterest = minLoanInterest(Number(createLoanAmount) || 0)
+                              const current = Number(event.target.value) || 0
+                              if (current < minInterest) setCreateLoanInterest(String(minInterest))
+                            }}
+                            placeholder="Ex.: 20"
+                          />
+                          <p className="text-xs text-slate-500">
+                            Mínimo de 20% do valor (
+                            {minLoanInterest(Number(createLoanAmount) || 0)} pts) — ajustado
+                            automaticamente. O dependente recebe o valor e paga
+                            valor + juros.
+                          </p>
                         </div>
                       </>
                     ) : (
@@ -701,6 +751,24 @@ export function RewardsAdmin({
                                 {parseRichText(reward.description)}
                               </p>
                             ) : null}
+                            {isLoanReward(reward) ? (
+                              <div className="flex flex-col gap-0.5 text-xs text-slate-500">
+                                <span>
+                                  Recebe {reward.loan_amount ?? 0} pts · paga{' '}
+                                  {(reward.loan_amount ?? 0) + (reward.loan_interest ?? 0)} pts
+                                  {reward.loan_interest ? ` (juros ${reward.loan_interest} pts)` : ''} ·
+                                  parcela {reward.loan_installment ?? 0} pts
+                                </span>
+                                <span>
+                                  Quita em{' '}
+                                  {Math.ceil(
+                                    ((reward.loan_amount ?? 0) + (reward.loan_interest ?? 0)) /
+                                      Math.max(1, reward.loan_installment ?? 1)
+                                  )}{' '}
+                                  tarefa(s) aprovada(s).
+                                </span>
+                              </div>
+                            ) : null}
                             {limitLabel ? (
                               <span className="w-fit rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
                                 máx. {limitLabel}
@@ -726,6 +794,8 @@ export function RewardsAdmin({
                                   setFormError(null)
                                   setEditImageUrl(reward.image_url)
                                   setEditIsLoan(reward.type === 'loan')
+                                  setEditLoanAmount(String(reward.loan_amount ?? ''))
+                                  setEditLoanInterest(String(reward.loan_interest ?? 0))
                                   setEditingReward(reward)
                                 }}
                               >
@@ -1040,7 +1110,15 @@ export function RewardsAdmin({
                   type="checkbox"
                   className="peer sr-only"
                   checked={editIsLoan}
-                  onChange={(event) => setEditIsLoan(event.target.checked)}
+                  onChange={(event) => {
+                    const checked = event.target.checked
+                    setEditIsLoan(checked)
+                    if (checked && !editLoanInterest) {
+                      setEditLoanInterest(
+                        String(minLoanInterest(Number(editLoanAmount) || 0))
+                      )
+                    }
+                  }}
                 />
                 <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50" />
                 <span className="text-sm font-medium">Recompensa do tipo Empréstimo</span>
@@ -1058,7 +1136,15 @@ export function RewardsAdmin({
                       min={1}
                       step={1}
                       required
-                      defaultValue={editingReward.loan_amount ?? ''}
+                      value={editLoanAmount}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setEditLoanAmount(value)
+                        const minInterest = minLoanInterest(Number(value) || 0)
+                        setEditLoanInterest((prev) =>
+                          String(Math.max(Number(prev) || 0, minInterest))
+                        )
+                      }}
                     />
                   </div>
                   <div className="grid gap-2">
@@ -1072,6 +1158,27 @@ export function RewardsAdmin({
                       required
                       defaultValue={editingReward.loan_installment ?? ''}
                     />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-reward-loan-interest">Juros</Label>
+                    <Input
+                      id="edit-reward-loan-interest"
+                      name="loan_interest"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={editLoanInterest}
+                      onChange={(event) => setEditLoanInterest(event.target.value)}
+                      onBlur={(event) => {
+                        const minInterest = minLoanInterest(Number(editLoanAmount) || 0)
+                        const current = Number(event.target.value) || 0
+                        if (current < minInterest) setEditLoanInterest(String(minInterest))
+                      }}
+                    />
+                    <p className="text-xs text-slate-500">
+                      Mínimo de 20% do valor (
+                      {minLoanInterest(Number(editLoanAmount) || 0)} pts).
+                    </p>
                   </div>
                 </>
               ) : (

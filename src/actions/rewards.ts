@@ -26,7 +26,12 @@ import {
   validateRewardLimit,
   type RedemptionForLimit,
 } from '@/utils/reward-limits'
-import { isLoanRewardType, validateLoanRewardInput } from '@/utils/loan'
+import {
+  isLoanRewardType,
+  loanTotalRepayment,
+  normalizeLoanInterest,
+  validateLoanRewardInput,
+} from '@/utils/loan'
 import { zonedDayStart, zonedMonthStart } from '@/utils/timezone'
 import type { RewardPricingSettings } from '@/utils/settings'
 import { sendPushToHouseAdmins, sendPushToUser } from './push'
@@ -46,6 +51,7 @@ type CreateRewardInput = {
   type?: 'loan' | null
   loanAmount?: number | null
   loanInstallment?: number | null
+  loanInterest?: number | null
 }
 
 export type RewardPatch = {
@@ -61,6 +67,7 @@ export type RewardPatch = {
   type?: 'loan' | null
   loan_amount?: number | null
   loan_installment?: number | null
+  loan_interest?: number | null
 }
 
 async function assertAdminCanManage(
@@ -198,8 +205,17 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
 
   const loanAmount = isLoan ? Math.trunc(Number(input.loanAmount)) : null
   const loanInstallment = isLoan ? Math.trunc(Number(input.loanInstallment)) : null
+  // Juros mínimo de 20%: elevado automaticamente se omitido ou abaixo do mínimo.
+  const loanInterest = isLoan
+    ? normalizeLoanInterest(Number(loanAmount), input.loanInterest)
+    : null
   if (isLoan) {
-    const loanError = validateLoanRewardInput({ type: 'loan', loanAmount, loanInstallment })
+    const loanError = validateLoanRewardInput({
+      type: 'loan',
+      loanAmount,
+      loanInstallment,
+      loanInterest,
+    })
     if (loanError) return { ok: false, error: loanError }
     const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
     if (blocked) return { ok: false, error: blocked }
@@ -226,6 +242,7 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
     type: isLoan ? 'loan' : null,
     loan_amount: isLoan ? loanAmount : null,
     loan_installment: isLoan ? loanInstallment : null,
+    loan_interest: isLoan ? loanInterest : null,
     created_by: auth.adminId,
   })
 
@@ -237,7 +254,9 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
     side: 'DEPENDENTS',
     type: 'REWARD_CREATED',
     title: 'Nova recompensa',
-    body: `"${title}" entrou na loja por ${input.pointsCost} pts.`,
+    body: isLoan
+      ? `"${title}" entrou na loja como empréstimo de ${loanAmount} pts (juros ${loanInterest ?? 0} pts).`
+      : `"${title}" entrou na loja por ${input.pointsCost} pts.`,
     link: '/rewards',
   })
 
@@ -266,10 +285,11 @@ async function readRewardWithLimits(
   type: string | null
   loan_amount: number | null
   loan_installment: number | null
+  loan_interest: number | null
 } | null> {
   const { data, error } = await admin
     .from('rewards')
-    .select('id, house_id, title, points_cost, active, daily_limit, monthly_limit, type, loan_amount, loan_installment')
+    .select('id, house_id, title, points_cost, active, daily_limit, monthly_limit, type, loan_amount, loan_installment, loan_interest')
     .eq('id', rewardId)
     .maybeSingle()
 
@@ -282,7 +302,7 @@ async function readRewardWithLimits(
     .maybeSingle()
 
   if (!fallback) return null
-  return { ...fallback, daily_limit: 0, monthly_limit: 0, type: null, loan_amount: null, loan_installment: null }
+  return { ...fallback, daily_limit: 0, monthly_limit: 0, type: null, loan_amount: null, loan_installment: null, loan_interest: null }
 }
 
 /**
@@ -516,7 +536,7 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
 
   const { data: rewardForLoan } = await admin
     .from('rewards')
-    .select('id, points_cost, type, loan_amount, loan_installment, title, active')
+    .select('id, points_cost, type, loan_amount, loan_installment, loan_interest, title, active')
     .eq('id', redemption.reward_id)
     .maybeSingle()
 
@@ -553,6 +573,8 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
   if (isLoan && rewardForLoan) {
     const loanAmount = Math.trunc(Number(rewardForLoan.loan_amount))
     const installment = Math.trunc(Number(rewardForLoan.loan_installment))
+    const interest = Math.max(0, Math.trunc(Number(rewardForLoan.loan_interest ?? 0)))
+    const totalDebt = loanTotalRepayment(loanAmount, interest)
     const credited = await adjustPointsGuarded(admin, redemption.profile_id, loanAmount)
     if (!credited) {
       await admin
@@ -562,11 +584,13 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
       return { ok: false, error: 'Falha ao creditar o empréstimo. Resgate revertido.' }
     }
 
+    // `initial_amount`/`remaining_amount` guardam a DÍVIDA TOTAL (valor + juros):
+    // o dependente recebe `loan_amount`, mas paga o total com as parcelas.
     const { error: loanError } = await admin.from('dependent_loans').insert({
       dependent_id: redemption.profile_id,
       reward_id: rewardForLoan.id,
-      initial_amount: loanAmount,
-      remaining_amount: loanAmount,
+      initial_amount: totalDebt,
+      remaining_amount: totalDebt,
       installment_amount: installment,
       status: 'active',
     })
@@ -589,7 +613,7 @@ export async function approveRedemption(redemptionId: string): Promise<ActionRes
       actorId: auth.adminId,
       type: 'REDEMPTION_APPROVED',
       title: 'Empréstimo aprovado',
-      body: `Seu empréstimo "${rewardForLoan.title}" foi aprovado. +${loanAmount} pts. Parcela: ${installment} pts por tarefa aprovada.`,
+      body: `Seu empréstimo "${rewardForLoan.title}" foi aprovado. Você recebeu +${loanAmount} pts${interest > 0 ? ` e vai pagar ${totalDebt} pts no total (juros de ${interest} pts)` : ''}. Parcela: ${installment} pts por tarefa aprovada.`,
       link: '/rewards',
     }
     await notifyUser(admin, notifInput, { dispatchPush: false })
@@ -830,7 +854,7 @@ export async function updateReward(
 
   const { data: reward } = await admin
     .from('rewards')
-    .select('house_id, type, loan_amount, loan_installment, points_cost')
+    .select('house_id, type, loan_amount, loan_installment, loan_interest, points_cost')
     .eq('id', rewardId)
     .maybeSingle()
 
@@ -905,25 +929,45 @@ export async function updateReward(
     if (limitError) return { ok: false, error: limitError }
     updates.monthly_limit = limit
   }
-  if ('type' in patch || 'loan_amount' in patch || 'loan_installment' in patch) {
+  if (
+    'type' in patch ||
+    'loan_amount' in patch ||
+    'loan_installment' in patch ||
+    'loan_interest' in patch
+  ) {
     if (
       !isLoan &&
-      ((patch.loan_amount ?? null) !== null || (patch.loan_installment ?? null) !== null)
+      ((patch.loan_amount ?? null) !== null ||
+        (patch.loan_installment ?? null) !== null ||
+        (patch.loan_interest ?? null) !== null)
     ) {
       return {
         ok: false,
-        error: 'Uma recompensa comum não pode ter valor ou parcela de empréstimo.',
+        error: 'Uma recompensa comum não pode ter valor, parcela ou juros de empréstimo.',
       }
     }
     const loanAmount = isLoan ? Math.trunc(Number(patch.loan_amount ?? reward.loan_amount)) : null
     const loanInstallment = isLoan ? Math.trunc(Number(patch.loan_installment ?? reward.loan_installment)) : null
+    // Juros mínimo de 20%: elevado automaticamente se omitido ou abaixo do mínimo.
+    const loanInterest = isLoan
+      ? normalizeLoanInterest(
+          Number(loanAmount),
+          patch.loan_interest ?? reward.loan_interest
+        )
+      : null
     if (isLoan) {
-      const loanError = validateLoanRewardInput({ type: 'loan', loanAmount, loanInstallment })
+      const loanError = validateLoanRewardInput({
+        type: 'loan',
+        loanAmount,
+        loanInstallment,
+        loanInterest,
+      })
       if (loanError) return { ok: false, error: loanError }
     }
     updates.type = isLoan ? 'loan' : null
     updates.loan_amount = isLoan ? loanAmount : null
     updates.loan_installment = isLoan ? loanInstallment : null
+    updates.loan_interest = isLoan ? loanInterest : null
   }
 
   if (Object.keys(updates).length === 0) return { ok: true }

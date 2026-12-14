@@ -74,6 +74,7 @@ As migrações SQL **não ficam commitadas** (`supabase/*.sql` é gitignore; sem
 | type | text | nullable; `'loan'` = recompensa de empréstimo (SQL em `docs/sql/reward_loans.sql`) |
 | loan_amount | int | nullable; valor creditado no empréstimo |
 | loan_installment | int | nullable; parcela amortizada por tarefa aprovada |
+| loan_interest | int | nullable; juros do empréstimo (dívida total = `loan_amount + loan_interest`) |
 | created_by | uuid FK → profiles | |
 | created_at / updated_at | timestamptz | |
 
@@ -109,7 +110,7 @@ Controle do empréstimo de pontos **por dependente** (SQL em `docs/sql/reward_lo
 | id | uuid PK | |
 | dependent_id | uuid FK → profiles | dono da dívida |
 | reward_id | uuid FK → rewards | recompensa de empréstimo que originou |
-| initial_amount | int | valor emprestado |
+| initial_amount | int | dívida inicial total (valor + juros) |
 | remaining_amount | int | restante até quitar |
 | installment_amount | int | parcela por tarefa aprovada (congelada na aprovação) |
 | status | text | `active` \| `paid` (unique parcial: 1 `active` por dependente) |
