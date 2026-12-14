@@ -1051,7 +1051,7 @@ export function HousesManager({
                       </span>
                     ) : null}
                     {member.role === 'DEPENDENT' &&
-                    member.activeLoanRemaining !== null ? (
+                    typeof member.activeLoanRemaining === 'number' ? (
                       <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                         Empréstimo: {member.activeLoanRemaining} pts
                       </span>
@@ -1096,7 +1096,7 @@ export function HousesManager({
                       </Button>
                     ) : null}
                     {member.role === 'DEPENDENT' &&
-                    member.activeLoanRemaining !== null ? (
+                    typeof member.activeLoanRemaining === 'number' ? (
                       <Button
                         type="button"
                         variant="ghost"

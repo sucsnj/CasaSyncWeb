@@ -48,6 +48,8 @@ export type RewardsBundleBase = {
   textLimits: TextLimitsSettings
   /** Juros mínimo (%) do empréstimo configurado pela casa (piso 5%). */
   loanMinInterestRate: number
+  /** Empréstimos de pontos habilitados pela casa. */
+  loanEnabled: boolean
 }
 
 export type RewardsAdminBundle = RewardsBundleBase & {
@@ -75,7 +77,7 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
 
   const admin = createAdminClient()
   const textLimits = await getHouseTextLimitsSettings(houseId)
-  const { loanMinInterestRate } = await getHouseRewardPricingSettings(houseId)
+  const { loanMinInterestRate, loanEnabled } = await getHouseRewardPricingSettings(houseId)
 
   if (access.role === 'ADMIN') {
     const [
@@ -158,6 +160,7 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
       dependents: Array.from(nameById, ([id, full_name]) => ({ id, full_name })),
       textLimits,
       loanMinInterestRate,
+      loanEnabled,
     }
   }
 
@@ -241,6 +244,7 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
     suggestions: suggestionViews,
     textLimits,
     loanMinInterestRate,
+    loanEnabled,
     points,
     timezone,
     activeLoan: activeLoan

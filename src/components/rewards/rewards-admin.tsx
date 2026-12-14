@@ -86,6 +86,7 @@ export function RewardsAdmin({
   const suggestions = data?.suggestions ?? EMPTY_SUGGESTIONS
   const limits = data?.textLimits ?? DEFAULT_TEXT_LIMITS
   const loanMinInterestRate = data?.loanMinInterestRate ?? DEFAULT_LOAN_INTEREST_PERCENT
+  const loanEnabled = data?.loanEnabled ?? true
   const queryClient = useQueryClient()
   const invalidateRewards = useInvalidateRewards()
   const [pending, startTransition] = useTransition()
@@ -433,11 +434,17 @@ export function RewardsAdmin({
                   </div>
 
                   <div className="grid gap-2">
-                    <label className="flex cursor-pointer items-center gap-2">
+                    <label
+                      className={cn(
+                        'flex items-center gap-2',
+                        loanEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                      )}
+                    >
                       <input
                         type="checkbox"
                         className="peer sr-only"
                         checked={createIsLoan}
+                        disabled={!loanEnabled}
                         onChange={(event) => {
                           const checked = event.target.checked
                           setCreateIsLoan(checked)
@@ -451,7 +458,11 @@ export function RewardsAdmin({
                       <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50" />
                       <span className="text-sm font-medium">Recompensa do tipo Empréstimo</span>
                     </label>
-                    {createIsLoan ? (
+                    {!loanEnabled ? (
+                      <p className="text-xs font-medium text-amber-700">
+                        Empréstimos desativados nas configurações da casa.
+                      </p>
+                    ) : createIsLoan ? (
                       <p className="text-xs text-slate-500">
                         O dependente recebe o valor ao aprovar o pedido e paga em
                         parcelas a cada tarefa aprovada.
@@ -513,7 +524,7 @@ export function RewardsAdmin({
                             placeholder="Ex.: 20"
                           />
                           <p className="text-xs text-slate-500">
-                            Mínimo de 20% do valor (
+                            Mínimo de {loanMinInterestRate}% do valor (
                             {minLoanInterest(Number(createLoanAmount) || 0, loanMinInterestRate)} pts) — ajustado
                             automaticamente. O dependente recebe o valor e paga
                             valor + juros.
@@ -796,7 +807,11 @@ export function RewardsAdmin({
                                   setEditImageUrl(reward.image_url)
                                   setEditIsLoan(reward.type === 'loan')
                                   setEditLoanAmount(String(reward.loan_amount ?? ''))
-                                  setEditLoanInterest(String(reward.loan_interest ?? 0))
+                                  setEditLoanInterest(
+                                    reward.type === 'loan'
+                                      ? String(reward.loan_interest ?? 0)
+                                      : ''
+                                  )
                                   setEditingReward(reward)
                                 }}
                               >
@@ -1106,11 +1121,17 @@ export function RewardsAdmin({
               />
             </div>
             <div className="grid gap-2">
-              <label className="flex cursor-pointer items-center gap-2">
+              <label
+                className={cn(
+                  'flex items-center gap-2',
+                  loanEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                )}
+              >
                 <input
                   type="checkbox"
                   className="peer sr-only"
                   checked={editIsLoan}
+                  disabled={!loanEnabled && !editIsLoan}
                   onChange={(event) => {
                     const checked = event.target.checked
                     setEditIsLoan(checked)
@@ -1124,6 +1145,11 @@ export function RewardsAdmin({
                 <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50" />
                 <span className="text-sm font-medium">Recompensa do tipo Empréstimo</span>
               </label>
+              {!loanEnabled ? (
+                <p className="text-xs font-medium text-amber-700">
+                  Empréstimos desativados nas configurações da casa.
+                </p>
+              ) : null}
             </div>
             <div className="grid grid-cols-2 gap-3">
               {editIsLoan ? (
@@ -1177,7 +1203,7 @@ export function RewardsAdmin({
                       }}
                     />
                     <p className="text-xs text-slate-500">
-                      Mínimo de 20% do valor (
+                      Mínimo de {loanMinInterestRate}% do valor (
                       {minLoanInterest(Number(editLoanAmount) || 0, loanMinInterestRate)} pts).
                     </p>
                   </div>

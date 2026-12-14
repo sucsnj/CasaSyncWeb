@@ -26,6 +26,7 @@ import {
 import { updateAttachmentSettings, updateHouseSettings } from '@/actions/settings'
 import { useAppSession } from '@/components/session/app-session'
 import { useInvalidateSettings } from '@/hooks/queries/use-settings'
+import { useInvalidateRewards } from '@/hooks/queries/use-rewards'
 import type { ActionResult } from '@/actions/types'
 import { Button } from '@/components/ui/button'
 import { useKeyAction } from '@/hooks/use-key-action'
@@ -434,6 +435,7 @@ export function SettingsAdmin({
   const { houseId } = useAppSession()
   const router = useRouter()
   const invalidateSettings = useInvalidateSettings()
+  const invalidateRewards = useInvalidateRewards()
 
   const [pricing, setPricing] = useState<RewardPricingSettings>(rewardPricing)
   const [pricingError, setPricingError] = useState<string | null>(null)
@@ -543,7 +545,9 @@ export function SettingsAdmin({
     setError: (value: string | null) => void,
     setSuccess: (value: string | null) => void,
     /** Form a resetar depois de salvar (o card de anexos, que tem o campo do PIN). */
-    resetForm?: HTMLFormElement | null
+    resetForm?: HTMLFormElement | null,
+    /** Efeito extra após salvar (ex.: invalidar o bundle de recompensas). */
+    onSaved?: () => void
   ) {
     setError(null)
     setSuccess(null)
@@ -563,6 +567,7 @@ export function SettingsAdmin({
       // preenchido no campo para o próximo clique (nem no estado do React).
       resetForm?.reset()
       void invalidateSettings(houseId)
+      onSaved?.()
     } catch {
       const message = 'Falha de rede ao salvar. Tente de novo.'
       setError(message)
@@ -583,7 +588,12 @@ export function SettingsAdmin({
       'pricing',
       () => updateHouseSettings('reward_pricing', { ...pricing }),
       setPricingError,
-      setPricingSuccess
+      setPricingSuccess,
+      null,
+      // O empréstimo (toggle/juros) também vive no bundle de recompensas.
+      () => {
+        if (houseId) invalidateRewards(houseId)
+      }
     )
   }
 
