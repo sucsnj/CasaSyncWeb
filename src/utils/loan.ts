@@ -3,6 +3,8 @@ export type LoanRewardInput = {
   loanAmount?: number | null
   loanInstallment?: number | null
   loanInterest?: number | null
+  /** Percentual mínimo de juros configurado na casa (default 20). */
+  interestPercent?: number
 }
 
 export function isLoanRewardType(type: unknown): type is 'loan' {
@@ -14,25 +16,43 @@ export function loanTotalRepayment(amount: number, interest: number): number {
   return Math.max(0, Math.trunc(amount)) + Math.max(0, Math.trunc(interest))
 }
 
-/** Juros mínimo: 20% arredondado PARA CIMA (inteiro) do valor do empréstimo. */
-export const LOAN_MIN_INTEREST_RATE = 0.2
+/** Piso absoluto do percentual de juros (configurável pela casa). */
+export const LOAN_MIN_INTEREST_PERCENT = 5
 
-export function minLoanInterest(amount: number): number {
+/** Percentual padrão de juros quando a casa não configurou nada. */
+export const DEFAULT_LOAN_INTEREST_PERCENT = 20
+
+/** Normaliza o percentual configurado: inteiro e nunca abaixo do piso (5%). */
+export function sanitizeLoanInterestPercent(value: unknown): number {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return DEFAULT_LOAN_INTEREST_PERCENT
+  return Math.max(LOAN_MIN_INTEREST_PERCENT, Math.trunc(parsed))
+}
+
+/** Juros mínimo: percentual configurado, arredondado PARA CIMA (inteiro). */
+export function minLoanInterest(
+  amount: number,
+  interestPercent: number = DEFAULT_LOAN_INTEREST_PERCENT
+): number {
   const value = Number.isFinite(amount) ? Math.max(0, Math.trunc(amount)) : 0
-  return Math.ceil(value * LOAN_MIN_INTEREST_RATE)
+  const percent = Number.isFinite(interestPercent)
+    ? Math.max(0, interestPercent)
+    : DEFAULT_LOAN_INTEREST_PERCENT
+  return Math.ceil((value * percent) / 100)
 }
 
 /**
- * Juros efetivos: nunca abaixo do mínimo de 20%. Valor omitido, inválido ou
- * menor que o mínimo é elevado automaticamente.
+ * Juros efetivos: nunca abaixo do mínimo configurado. Valor omitido, inválido
+ * ou menor que o mínimo é elevado automaticamente.
  */
 export function normalizeLoanInterest(
   amount: number,
-  interest: number | null | undefined
+  interest: number | null | undefined,
+  interestPercent: number = DEFAULT_LOAN_INTEREST_PERCENT
 ): number {
   const raw = Number(interest ?? 0)
   const value = Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0
-  return Math.max(value, minLoanInterest(amount))
+  return Math.max(value, minLoanInterest(amount, interestPercent))
 }
 
 export function validateLoanRewardInput(input: LoanRewardInput): string | null {
@@ -40,11 +60,12 @@ export function validateLoanRewardInput(input: LoanRewardInput): string | null {
   const amount = Number(input.loanAmount)
   const installment = Number(input.loanInstallment)
   const interest = Number(input.loanInterest ?? 0)
+  const percent = input.interestPercent ?? DEFAULT_LOAN_INTEREST_PERCENT
   if (!Number.isInteger(amount) || amount < 1) {
     return 'Informe o valor do empréstimo (mínimo 1).'
   }
-  if (!Number.isInteger(interest) || interest < minLoanInterest(amount)) {
-    return `Os juros devem ser no mínimo 20% do valor (${minLoanInterest(amount)} pts).`
+  if (!Number.isInteger(interest) || interest < minLoanInterest(amount, percent)) {
+    return `Os juros devem ser no mínimo ${percent}% do valor (${minLoanInterest(amount, percent)} pts).`
   }
   if (!Number.isInteger(installment) || installment < 1) {
     return 'Informe a parcela por tarefa (mínimo 1).'

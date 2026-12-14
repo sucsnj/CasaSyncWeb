@@ -205,9 +205,13 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
 
   const loanAmount = isLoan ? Math.trunc(Number(input.loanAmount)) : null
   const loanInstallment = isLoan ? Math.trunc(Number(input.loanInstallment)) : null
-  // Juros mínimo de 20%: elevado automaticamente se omitido ou abaixo do mínimo.
+  // Juros mínimo configurado pela casa (piso absoluto de 5%): juros omitidos ou
+  // abaixo do mínimo são elevados automaticamente.
+  const loanMinInterestRate = isLoan
+    ? (await getHouseRewardPricingSettings(activeHouse.id)).loanMinInterestRate
+    : 0
   const loanInterest = isLoan
-    ? normalizeLoanInterest(Number(loanAmount), input.loanInterest)
+    ? normalizeLoanInterest(Number(loanAmount), input.loanInterest, loanMinInterestRate)
     : null
   if (isLoan) {
     const loanError = validateLoanRewardInput({
@@ -215,6 +219,7 @@ export async function createReward(input: CreateRewardInput): Promise<ActionResu
       loanAmount,
       loanInstallment,
       loanInterest,
+      interestPercent: loanMinInterestRate,
     })
     if (loanError) return { ok: false, error: loanError }
     const blocked = await hasHouseLoanBlockedDependent(admin, activeHouse.id)
@@ -948,11 +953,15 @@ export async function updateReward(
     }
     const loanAmount = isLoan ? Math.trunc(Number(patch.loan_amount ?? reward.loan_amount)) : null
     const loanInstallment = isLoan ? Math.trunc(Number(patch.loan_installment ?? reward.loan_installment)) : null
-    // Juros mínimo de 20%: elevado automaticamente se omitido ou abaixo do mínimo.
+    const loanMinInterestRate = isLoan
+      ? (await getHouseRewardPricingSettings(activeHouse.id)).loanMinInterestRate
+      : 0
+    // Juros mínimo configurado pela casa (piso 5%): elevado automaticamente.
     const loanInterest = isLoan
       ? normalizeLoanInterest(
           Number(loanAmount),
-          patch.loan_interest ?? reward.loan_interest
+          patch.loan_interest ?? reward.loan_interest,
+          loanMinInterestRate
         )
       : null
     if (isLoan) {
@@ -961,6 +970,7 @@ export async function updateReward(
         loanAmount,
         loanInstallment,
         loanInterest,
+        interestPercent: loanMinInterestRate,
       })
       if (loanError) return { ok: false, error: loanError }
     }

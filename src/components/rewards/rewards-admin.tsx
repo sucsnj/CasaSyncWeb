@@ -49,7 +49,7 @@ import {
   DEFAULT_TEXT_LIMITS,
 } from '@/utils/settings'
 import { rewardLimitLabel } from '@/utils/reward-limits'
-import { minLoanInterest } from '@/utils/loan'
+import { minLoanInterest, DEFAULT_LOAN_INTEREST_PERCENT } from '@/utils/loan'
 import {
   Card,
   CardAction,
@@ -85,6 +85,7 @@ export function RewardsAdmin({
   const redemptions = data?.redemptions ?? EMPTY_REDEMPTIONS
   const suggestions = data?.suggestions ?? EMPTY_SUGGESTIONS
   const limits = data?.textLimits ?? DEFAULT_TEXT_LIMITS
+  const loanMinInterestRate = data?.loanMinInterestRate ?? DEFAULT_LOAN_INTEREST_PERCENT
   const queryClient = useQueryClient()
   const invalidateRewards = useInvalidateRewards()
   const [pending, startTransition] = useTransition()
@@ -442,7 +443,7 @@ export function RewardsAdmin({
                           setCreateIsLoan(checked)
                           if (checked && !createLoanInterest) {
                             setCreateLoanInterest(
-                              String(minLoanInterest(Number(createLoanAmount) || 0))
+                              String(minLoanInterest(Number(createLoanAmount) || 0, loanMinInterestRate))
                             )
                           }
                         }}
@@ -475,7 +476,7 @@ export function RewardsAdmin({
                             onChange={(event) => {
                               const value = event.target.value
                               setCreateLoanAmount(value)
-                              const minInterest = minLoanInterest(Number(value) || 0)
+                              const minInterest = minLoanInterest(Number(value) || 0, loanMinInterestRate)
                               setCreateLoanInterest((prev) =>
                                 String(Math.max(Number(prev) || 0, minInterest))
                               )
@@ -505,7 +506,7 @@ export function RewardsAdmin({
                             value={createLoanInterest}
                             onChange={(event) => setCreateLoanInterest(event.target.value)}
                             onBlur={(event) => {
-                              const minInterest = minLoanInterest(Number(createLoanAmount) || 0)
+                              const minInterest = minLoanInterest(Number(createLoanAmount) || 0, loanMinInterestRate)
                               const current = Number(event.target.value) || 0
                               if (current < minInterest) setCreateLoanInterest(String(minInterest))
                             }}
@@ -513,7 +514,7 @@ export function RewardsAdmin({
                           />
                           <p className="text-xs text-slate-500">
                             Mínimo de 20% do valor (
-                            {minLoanInterest(Number(createLoanAmount) || 0)} pts) — ajustado
+                            {minLoanInterest(Number(createLoanAmount) || 0, loanMinInterestRate)} pts) — ajustado
                             automaticamente. O dependente recebe o valor e paga
                             valor + juros.
                           </p>
@@ -1115,7 +1116,7 @@ export function RewardsAdmin({
                     setEditIsLoan(checked)
                     if (checked && !editLoanInterest) {
                       setEditLoanInterest(
-                        String(minLoanInterest(Number(editLoanAmount) || 0))
+                        String(minLoanInterest(Number(editLoanAmount) || 0, loanMinInterestRate))
                       )
                     }
                   }}
@@ -1140,7 +1141,7 @@ export function RewardsAdmin({
                       onChange={(event) => {
                         const value = event.target.value
                         setEditLoanAmount(value)
-                        const minInterest = minLoanInterest(Number(value) || 0)
+                        const minInterest = minLoanInterest(Number(value) || 0, loanMinInterestRate)
                         setEditLoanInterest((prev) =>
                           String(Math.max(Number(prev) || 0, minInterest))
                         )
@@ -1170,14 +1171,14 @@ export function RewardsAdmin({
                       value={editLoanInterest}
                       onChange={(event) => setEditLoanInterest(event.target.value)}
                       onBlur={(event) => {
-                        const minInterest = minLoanInterest(Number(editLoanAmount) || 0)
+                        const minInterest = minLoanInterest(Number(editLoanAmount) || 0, loanMinInterestRate)
                         const current = Number(event.target.value) || 0
                         if (current < minInterest) setEditLoanInterest(String(minInterest))
                       }}
                     />
                     <p className="text-xs text-slate-500">
                       Mínimo de 20% do valor (
-                      {minLoanInterest(Number(editLoanAmount) || 0)} pts).
+                      {minLoanInterest(Number(editLoanAmount) || 0, loanMinInterestRate)} pts).
                     </p>
                   </div>
                 </>

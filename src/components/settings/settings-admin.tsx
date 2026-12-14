@@ -978,6 +978,31 @@ export function SettingsAdmin({
               />
             </div>
 
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex flex-col">
+                <span className="text-sm font-semibold text-slate-700">
+                  Juros do empréstimo
+                </span>
+                <span className="text-xs text-slate-500">
+                  Percentual mínimo cobrado sobre o valor emprestado. O dependente
+                  recebe o valor e paga valor + juros.
+                </span>
+              </div>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Juros mínimo"
+                  value={pricing.loanMinInterestRate}
+                  onChange={(loanMinInterestRate) =>
+                    setPricing((prev) => ({ ...prev, loanMinInterestRate }))
+                  }
+                  min={5}
+                  step={1}
+                  suffix="% do valor"
+                  hint="Ajustado automaticamente: nunca abaixo de 5%."
+                />
+              </div>
+            </div>
+
             {pricingError ? (
               <p role="alert" className="text-sm text-red-600">
                 {pricingError}

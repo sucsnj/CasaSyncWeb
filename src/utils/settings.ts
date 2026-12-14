@@ -43,6 +43,8 @@ export type RewardPricingSettings = {
   highRate: number
   /** Piso de aumento em pontos quando encarece (nunca fica igual). */
   minBump: number
+  /** Juros mínimo (%) do empréstimo de pontos — piso absoluto de 5%. */
+  loanMinInterestRate: number
 }
 
 /** Mensagem rápida (DEPENDENT → ADMIN). */
@@ -62,6 +64,7 @@ export const DEFAULT_REWARD_PRICING: RewardPricingSettings = {
   midRate: 0.03,
   highRate: 0.02,
   minBump: 1,
+  loanMinInterestRate: 20,
 }
 
 export const DEFAULT_QUICK_MESSAGE: QuickMessageSettings = {

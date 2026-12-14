@@ -2,6 +2,7 @@
 
 import { createAdminClient } from '@/utils/supabase/admin'
 import {
+  getHouseRewardPricingSettings,
   getHouseTextLimitsSettings,
   getHouseTimezoneSettings,
 } from '@/utils/house-settings'
@@ -45,6 +46,8 @@ export type RewardsBundleBase = {
   rewards: Tables<'rewards'>[]
   redemptions: RedemptionView[]
   textLimits: TextLimitsSettings
+  /** Juros mínimo (%) do empréstimo configurado pela casa (piso 5%). */
+  loanMinInterestRate: number
 }
 
 export type RewardsAdminBundle = RewardsBundleBase & {
@@ -72,6 +75,7 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
 
   const admin = createAdminClient()
   const textLimits = await getHouseTextLimitsSettings(houseId)
+  const { loanMinInterestRate } = await getHouseRewardPricingSettings(houseId)
 
   if (access.role === 'ADMIN') {
     const [
@@ -153,6 +157,7 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
       suggestions: suggestionViews,
       dependents: Array.from(nameById, ([id, full_name]) => ({ id, full_name })),
       textLimits,
+      loanMinInterestRate,
     }
   }
 
@@ -235,6 +240,7 @@ export async function listRewards(houseId: string): Promise<RewardsBundle> {
     redemptions: redemptionViews,
     suggestions: suggestionViews,
     textLimits,
+    loanMinInterestRate,
     points,
     timezone,
     activeLoan: activeLoan

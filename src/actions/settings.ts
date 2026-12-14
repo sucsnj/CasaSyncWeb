@@ -38,6 +38,7 @@ import {
   ATTACHMENT_BUDGET_MIN_MB,
 } from '@/utils/attachment-budget'
 import { TEXT_LIMIT_MAX, TEXT_LIMIT_MIN } from '@/utils/text-limits'
+import { LOAN_MIN_INTEREST_PERCENT } from '@/utils/loan'
 import { isValidTimeZone } from '@/utils/timezone'
 import { MUTEABLE_CATEGORIES } from '@/types/notifications'
 import { POINTS_MAX } from './types'
@@ -230,11 +231,24 @@ function validateRewardPricing(patch: Record<string, unknown>): SettingsResult {
     return { ok: false, error: 'O aumento mínimo deve ser um inteiro >= 1.' }
   }
 
+  const loanMinInterestRate = patch.loanMinInterestRate ?? base.loanMinInterestRate
+  if (
+    !isFiniteNumber(loanMinInterestRate) ||
+    !Number.isInteger(loanMinInterestRate) ||
+    loanMinInterestRate < LOAN_MIN_INTEREST_PERCENT
+  ) {
+    return {
+      ok: false,
+      error: `Os juros do empréstimo devem ser um inteiro de no mínimo ${LOAN_MIN_INTEREST_PERCENT}%.`,
+    }
+  }
+
   base.noIncreaseMax = noIncreaseMax
   base.midMax = midMax
   base.midRate = midRate
   base.highRate = highRate
   base.minBump = minBump
+  base.loanMinInterestRate = loanMinInterestRate
 
   return { ok: true, value: base }
 }

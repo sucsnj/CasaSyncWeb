@@ -31,6 +31,7 @@ import {
   type ComunicadoConfirmationSettings,
 } from '@/utils/settings'
 import { DEFAULT_HOUSE_TIMEZONE, isValidTimeZone } from '@/utils/timezone'
+import { sanitizeLoanInterestPercent } from '@/utils/loan'
 
 type SettingsRow = { key: HouseSettingsKey; value: Record<string, unknown> | null }
 
@@ -92,7 +93,13 @@ async function getHouseSettingsValue(
 export const getHouseRewardPricingSettings = cache(
   async (houseId: string): Promise<RewardPricingSettings> => {
     const value = await getHouseSettingsValue(houseId, 'reward_pricing')
-    return mergeSettings(value, DEFAULT_REWARD_PRICING)
+    const merged = mergeSettings(value, DEFAULT_REWARD_PRICING)
+    // O jsonb pode ter sido gravado antes deste campo existir (ou adulterado):
+    // o percentual de juros é sempre normalizado (inteiro, piso de 5%).
+    return {
+      ...merged,
+      loanMinInterestRate: sanitizeLoanInterestPercent(merged.loanMinInterestRate),
+    }
   }
 )
 
