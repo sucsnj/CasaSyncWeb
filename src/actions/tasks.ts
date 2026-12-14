@@ -1037,7 +1037,10 @@ export async function approveTask(taskId: string): Promise<ActionResult> {
     actorId: auth.adminId,
     type: 'TASK_APPROVED',
     title: 'Tarefa aprovada',
-    body: `"${task.title}" foi aprovada. +${currentPoints} pts.`,
+    body:
+      amort.deducted > 0
+        ? `"${task.title}" foi aprovada. +${currentPoints} pts (−${amort.deducted} pts amortização = +${currentPoints - amort.deducted} pts líquidos).`
+        : `"${task.title}" foi aprovada. +${currentPoints} pts.`,
     link: '/tasks',
   })
 
@@ -1050,7 +1053,10 @@ export async function approveTask(taskId: string): Promise<ActionResult> {
 
   return {
     ok: true,
-    message: `Tarefa aprovada: ${currentPoints} ponto(s) creditado(s).`,
+    message:
+      amort.deducted > 0
+        ? `Tarefa aprovada: +${currentPoints} pts (−${amort.deducted} pts amortização = +${currentPoints - amort.deducted} pts líquidos).`
+        : `Tarefa aprovada: ${currentPoints} ponto(s) creditado(s).`,
   }
 }
 
@@ -1575,7 +1581,10 @@ export async function adminCompleteTask(taskId: string): Promise<ActionResult> {
     actorId: auth.adminId,
     type: 'TASK_APPROVED',
     title: 'Tarefa concluída',
-    body: `"${task.title}" foi concluída pelo administrador. +${currentPoints} pts.`,
+    body:
+      amort.deducted > 0
+        ? `"${task.title}" foi concluída pelo administrador. +${currentPoints} pts (−${amort.deducted} pts amortização = +${currentPoints - amort.deducted} pts líquidos).`
+        : `"${task.title}" foi concluída pelo administrador. +${currentPoints} pts.`,
     link: '/tasks',
   })
 
@@ -1587,7 +1596,10 @@ export async function adminCompleteTask(taskId: string): Promise<ActionResult> {
 
   return {
     ok: true,
-    message: `Tarefa concluída: ${currentPoints} ponto(s) creditado(s).`,
+    message:
+      amort.deducted > 0
+        ? `Tarefa concluída: +${currentPoints} pts (−${amort.deducted} pts amortização = +${currentPoints - amort.deducted} pts líquidos).`
+        : `Tarefa concluída: ${currentPoints} ponto(s) creditado(s).`,
   }
 }
 

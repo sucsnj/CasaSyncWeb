@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { Coins, ChevronDown, Gift, Lightbulb, PartyPopper, Search } from 'lucide-react'
+import { Coins, ChevronDown, Gift, HandCoins, Lightbulb, PartyPopper, Search } from 'lucide-react'
 import { cancelRedemption, createRewardSuggestion, requestRedemption } from '@/actions/rewards'
 import { usePostgresChanges } from '@/hooks/use-postgres-changes'
 import { useExpandedIds } from '@/hooks/use-expanded-ids'
@@ -37,6 +37,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { zonedDayStart, zonedMonthStart } from '@/utils/timezone'
 import { SortSelect } from '@/components/ui/sort-select'
+import { LoanRequestBadge, LoanRewardBadge, isLoanReward } from '@/components/rewards/loan-badge'
 import { sortBy } from '@/utils/sort'
 import { usePersistedSort } from '@/hooks/use-persisted-sort'
 import { parseRichText } from '@/components/ui/rich-text'
@@ -82,6 +83,7 @@ export function RewardsDependent({
   const redemptions = data?.redemptions ?? EMPTY_REDEMPTIONS
   const suggestions = data?.suggestions ?? EMPTY_SUGGESTIONS
   const points = data?.points ?? 0
+  const activeLoan = data?.activeLoan ?? null
   // Fuso da casa vindo do bundle; dia/mês calculados no cliente (ao vivo).
   const timezone = data?.timezone
   const dayStartIso = timezone
@@ -167,7 +169,13 @@ export function RewardsDependent({
     table: 'profiles',
     filter: `id=eq.${myId}`,
     event: 'UPDATE',
-    onUpsert: (row) => patchDependentRewardsPoints(queryClient, houseId, row.points),
+    onUpsert: (row) => {
+      patchDependentRewardsPoints(queryClient, houseId, row.points)
+      // O restante do empréstimo muda junto com o saldo (amortização/quitação):
+      // invalida para atualizar `activeLoan` sem depender da publication da
+      // tabela `dependent_loans`.
+      void invalidateRewards(houseId)
+    },
   })
 
   // Uso dos limitadores de resgate: quantos resgates o dependente já fez desta
@@ -328,6 +336,15 @@ export function RewardsDependent({
           <p className="font-heading text-4xl font-bold tracking-tight text-white">
             {points} pts
           </p>
+          {activeLoan ? (
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-medium text-white/90">
+              <HandCoins className="size-4" />
+              Empréstimo ativo: {activeLoan.remaining_amount} pts restantes
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">
+                {activeLoan.installment_amount} pts por tarefa aprovada
+              </span>
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -524,9 +541,13 @@ export function RewardsDependent({
                             )}
                           />
                         </button>
-                        <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-sm font-semibold text-amber-700">
-                          {reward.points_cost} pts
-                        </span>
+                        {isLoanReward(reward) ? (
+                          <LoanRewardBadge amount={reward.loan_amount} />
+                        ) : (
+                          <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-sm font-semibold text-amber-700">
+                            {reward.points_cost} pts
+                          </span>
+                        )}
                       </div>
                       {isExpanded(reward.id) ? (
                         <>
@@ -547,6 +568,10 @@ export function RewardsDependent({
                       <div className="mt-1 flex items-center justify-between gap-2">
                         {inactive ? (
                           <span className="text-xs font-medium text-slate-500">Indisponível</span>
+                        ) : isLoanReward(reward) ? (
+                          <span className="text-xs font-medium text-emerald-600">
+                            Empréstimo sujeito a aprovação
+                          </span>
                         ) : dailyReached ? (
                           <span className="text-xs font-medium text-amber-600">Limite diário atingido</span>
                         ) : monthlyReached ? (
@@ -563,7 +588,9 @@ export function RewardsDependent({
                               ? 'Resgatando...'
                               : limitReached
                                 ? 'Limite atingido'
-                                : 'Resgatar'}
+                                : isLoanReward(reward)
+                                  ? 'Pedir empréstimo'
+                                  : 'Resgatar'}
                         </Button>
                       </div>
                     </CardContent>
@@ -650,8 +677,12 @@ export function RewardsDependent({
                       </p>
                     ) : null}
                     <p className="text-xs text-slate-500">
-                      {reward?.points_cost ?? redemption.points_cost} pts ·{' '}
-                      <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
+                      {isLoanReward(reward) ? (
+                        <LoanRequestBadge amount={reward?.loan_amount} />
+                      ) : (
+                        <>{reward?.points_cost ?? redemption.points_cost} pts</>
+                      )}{' '}
+                      · <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -706,8 +737,15 @@ export function RewardsDependent({
                     {redemption.rewardTitle}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {rewardById.get(redemption.reward_id)?.points_cost ?? redemption.points_cost} pts ·{' '}
-                    <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
+                    {(() => {
+                      const reward = rewardById.get(redemption.reward_id)
+                      return isLoanReward(reward) ? (
+                        <LoanRequestBadge amount={reward?.loan_amount} />
+                      ) : (
+                        <>{reward?.points_cost ?? redemption.points_cost} pts</>
+                      )
+                    })()}{' '}
+                    · <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
                   </p>
                 </div>
                 <span

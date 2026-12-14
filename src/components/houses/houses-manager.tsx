@@ -26,6 +26,7 @@ import {
   updateMemberPassword,
 } from '@/actions/houses'
 import { applyPunishment, removePunishment } from '@/actions/punishments'
+import { quitDependentLoan } from '@/actions/rewards'
 import {
   PUNISHMENT_MAX_DESCRIPTION,
   PUNISHMENT_MAX_DURATION_DAYS,
@@ -48,6 +49,7 @@ import { FormattedDateTime } from '@/components/ui/formatted-date'
 import {
   Coins,
   Copy,
+  HandCoins,
   Key,
   Pencil,
   RefreshCw,
@@ -79,6 +81,8 @@ type Member = {
   points: number
   role: 'ADMIN' | 'DEPENDENT'
   lastAccess: string | null
+  /** Restante do empréstimo ativo (null = sem empréstimo). */
+  activeLoanRemaining: number | null
 }
 
 type HousesManagerProps = {
@@ -102,6 +106,7 @@ type HousesManagerProps = {
 type ConfirmAction =
   | { kind: 'expel'; member: Member }
   | { kind: 'deleteDependent'; member: Member }
+  | { kind: 'quitLoan'; member: Member }
   | { kind: 'deleteHouse'; house: House }
 
 function formatLastAccess(value: string | null, timeZone: string): string {
@@ -635,7 +640,9 @@ export function HousesManager({
                 activeHouseId ?? '',
                 confirmAction.member.profileId
               )
-            : await deleteHouse(confirmAction.house.id)
+            : confirmAction.kind === 'quitLoan'
+              ? await quitDependentLoan(confirmAction.member.profileId)
+              : await deleteHouse(confirmAction.house.id)
 
       if (!result.ok) {
         setConfirmError(result.error)
@@ -1043,6 +1050,12 @@ export function HousesManager({
                         {member.points} pts
                       </span>
                     ) : null}
+                    {member.role === 'DEPENDENT' &&
+                    member.activeLoanRemaining !== null ? (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                        Empréstimo: {member.activeLoanRemaining} pts
+                      </span>
+                    ) : null}
                     {member.profileId === currentUserId ||
                     currentUserId === activeHouseOwnerId ? (
                       <Button
@@ -1080,6 +1093,23 @@ export function HousesManager({
                       >
                         <Coins className="size-3.5" />
                         Pontos
+                      </Button>
+                    ) : null}
+                    {member.role === 'DEPENDENT' &&
+                    member.activeLoanRemaining !== null ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-9 px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                        onClick={() => {
+                          setConfirmError(null)
+                          setConfirmAction({ kind: 'quitLoan', member })
+                        }}
+                        title="Descontar todo o restante do empréstimo e encerrá-lo"
+                      >
+                        <HandCoins className="size-3.5" />
+                        Quitar empréstimo
                       </Button>
                     ) : null}
                     {member.role === 'DEPENDENT' ? (
@@ -1662,7 +1692,9 @@ export function HousesManager({
             ? 'Excluir casa'
             : confirmAction?.kind === 'deleteDependent'
               ? `Excluir conta — ${confirmAction?.member?.fullName ?? ''}`
-              : `Expulsar — ${confirmAction?.member?.fullName ?? ''}`
+              : confirmAction?.kind === 'quitLoan'
+                ? `Quitar empréstimo — ${confirmAction?.member?.fullName ?? ''}`
+                : `Expulsar — ${confirmAction?.member?.fullName ?? ''}`
         }
       >
         {confirmAction ? (
@@ -1683,6 +1715,14 @@ export function HousesManager({
                 dele. O histórico da casa é preservado: tarefas
                 concluídas/aprovadas ficam na casa, apenas sem a atribuição do
                 dependente. Esta ação não pode ser desfeita.
+              </p>
+            ) : confirmAction.kind === 'quitLoan' ? (
+              <p className="text-sm text-muted-foreground">
+                Quitar o empréstimo de{' '}
+                <strong>{confirmAction.member.fullName}</strong> desconta todo o
+                restante (<strong>{confirmAction.member.activeLoanRemaining} pts</strong>)
+                do saldo de uma vez. O saldo pode ficar negativo. O dependente
+                será notificado.
               </p>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -1724,12 +1764,16 @@ export function HousesManager({
                     ? 'Excluindo casa...'
                     : confirmAction.kind === 'deleteDependent'
                       ? 'Excluindo conta...'
-                      : 'Expulsando...'
+                      : confirmAction.kind === 'quitLoan'
+                        ? 'Quitando...'
+                        : 'Expulsando...'
                   : confirmAction.kind === 'deleteHouse'
                     ? 'Excluir casa'
                     : confirmAction.kind === 'deleteDependent'
                       ? 'Excluir conta'
-                      : 'Expulsar'}
+                      : confirmAction.kind === 'quitLoan'
+                        ? 'Quitar empréstimo'
+                        : 'Expulsar'}
               </Button>
             </div>
           </div>

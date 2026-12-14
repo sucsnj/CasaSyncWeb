@@ -39,6 +39,7 @@ import { toast } from 'sonner'
 import { Gift, ClipboardList, Layers, Lightbulb, Search, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SortSelect } from '@/components/ui/sort-select'
+import { LoanRequestBadge, LoanRewardBadge, isLoanReward } from '@/components/rewards/loan-badge'
 import { sortBy } from '@/utils/sort'
 import { usePersistedSort } from '@/hooks/use-persisted-sort'
 import { parseRichText } from '@/components/ui/rich-text'
@@ -93,6 +94,8 @@ export function RewardsAdmin({
 
   useKeyAction('Escape', () => setShowRewardForm(false), { enabled: showRewardForm })
   const [formError, setFormError] = useState<string | null>(null)
+  const [createIsLoan, setCreateIsLoan] = useState(false)
+  const [editIsLoan, setEditIsLoan] = useState(false)
   const [rewardEmoji, setRewardEmoji] = useState<string | null>(null)
   const [rewardImageUrl, setRewardImageUrl] = useState<string | null>(null)
   const [editingReward, setEditingReward] = useState<Reward | null>(null)
@@ -188,11 +191,14 @@ export function RewardsAdmin({
       const result = await createReward({
         title: String(formData.get('title') ?? ''),
         description: String(formData.get('description') ?? ''),
-        pointsCost: Number(formData.get('points_cost')),
+        pointsCost: createIsLoan ? 0 : Number(formData.get('points_cost')),
         emoji: String(formData.get('emoji') ?? ''),
         imageUrl: String(formData.get('image_url') ?? ''),
         dailyLimit: Number(formData.get('daily_limit') ?? 0) || 0,
         monthlyLimit: Number(formData.get('monthly_limit') ?? 0) || 0,
+        type: createIsLoan ? 'loan' : null,
+        loanAmount: createIsLoan ? Number(formData.get('loan_amount')) : null,
+        loanInstallment: createIsLoan ? Number(formData.get('loan_installment')) : null,
       })
 
       if (!result.ok) {
@@ -204,6 +210,7 @@ export function RewardsAdmin({
       toast.success('Recompensa criada!')
       form.reset()
       setShowRewardForm(false)
+      setCreateIsLoan(false)
       setRewardEmoji(null)
       setRewardImageUrl(null)
       void invalidateRewards(houseId)
@@ -221,11 +228,14 @@ export function RewardsAdmin({
       const result = await updateReward(editingReward.id, {
         title: String(formData.get('title') ?? ''),
         description: String(formData.get('description') ?? ''),
-        points_cost: Number(formData.get('points_cost')),
+        points_cost: editIsLoan ? 0 : Number(formData.get('points_cost')),
         emoji: String(formData.get('emoji') ?? ''),
         image_url: String(formData.get('image_url') ?? '') || null,
         daily_limit: Number(formData.get('daily_limit') ?? 0) || 0,
         monthly_limit: Number(formData.get('monthly_limit') ?? 0) || 0,
+        type: editIsLoan ? 'loan' : null,
+        loan_amount: editIsLoan ? Number(formData.get('loan_amount')) : null,
+        loan_installment: editIsLoan ? Number(formData.get('loan_installment')) : null,
       })
 
       if (!result.ok) {
@@ -412,19 +422,67 @@ export function RewardsAdmin({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="grid gap-2">
-                      <Label htmlFor="reward-cost">Custo em pontos</Label>
-                      <Input
-                        id="reward-cost"
-                        name="points_cost"
-                        type="number"
-                        min={1}
-                        step={1}
-                        required
-                        placeholder="Ex.: 50"
+                  <div className="grid gap-2">
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="peer sr-only"
+                        checked={createIsLoan}
+                        onChange={(event) => setCreateIsLoan(event.target.checked)}
                       />
-                    </div>
+                      <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50" />
+                      <span className="text-sm font-medium">Recompensa do tipo Empréstimo</span>
+                    </label>
+                    {createIsLoan ? (
+                      <p className="text-xs text-slate-500">
+                        O dependente recebe o valor ao aprovar o pedido e paga em
+                        parcelas a cada tarefa aprovada.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {createIsLoan ? (
+                      <>
+                        <div className="grid gap-2">
+                          <Label htmlFor="reward-loan-amount">Valor do empréstimo</Label>
+                          <Input
+                            id="reward-loan-amount"
+                            name="loan_amount"
+                            type="number"
+                            min={1}
+                            step={1}
+                            required
+                            placeholder="Ex.: 100"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="reward-loan-installment">Parcela por tarefa</Label>
+                          <Input
+                            id="reward-loan-installment"
+                            name="loan_installment"
+                            type="number"
+                            min={1}
+                            step={1}
+                            required
+                            placeholder="Ex.: 10"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="grid gap-2">
+                        <Label htmlFor="reward-cost">Custo em pontos</Label>
+                        <Input
+                          id="reward-cost"
+                          name="points_cost"
+                          type="number"
+                          min={1}
+                          step={1}
+                          required
+                          placeholder="Ex.: 50"
+                        />
+                      </div>
+                    )}
                     <div className="grid gap-2">
                       <Label htmlFor="reward-emoji">Emoji</Label>
                       <Input
@@ -623,9 +681,13 @@ export function RewardsAdmin({
                               )}
                             />
                           </button>
-                          <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-sm font-semibold text-amber-700">
-                            {reward.points_cost} pts
-                          </span>
+                          {isLoanReward(reward) ? (
+                            <LoanRewardBadge amount={reward.loan_amount} />
+                          ) : (
+                            <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-sm font-semibold text-amber-700">
+                              {reward.points_cost} pts
+                            </span>
+                          )}
                           {!reward.active ? (
                             <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-600">
                               Inativa
@@ -663,6 +725,7 @@ export function RewardsAdmin({
                                 onClick={() => {
                                   setFormError(null)
                                   setEditImageUrl(reward.image_url)
+                                  setEditIsLoan(reward.type === 'loan')
                                   setEditingReward(reward)
                                 }}
                               >
@@ -697,8 +760,10 @@ export function RewardsAdmin({
                     >
                       {reward.emoji ? `${reward.emoji} ` : null}
                       {reward.title}
-                      <span className="text-amber-700">
-                        {reward.points_cost} pts
+                      <span className={isLoanReward(reward) ? 'text-emerald-700' : 'text-amber-700'}>
+                        {isLoanReward(reward)
+                          ? `+${reward.loan_amount ?? 0} pts`
+                          : `${reward.points_cost} pts`}
                       </span>
                     </button>
                   ))}
@@ -848,9 +913,13 @@ export function RewardsAdmin({
                       </p>
                     ) : null}
                     <p className="mt-1 text-sm text-slate-500">
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-700">
-                        {reward?.points_cost ?? redemption.points_cost} pts
-                      </span>{' '}
+                      {isLoanReward(reward) ? (
+                        <LoanRequestBadge amount={reward?.loan_amount} className="text-sm" />
+                      ) : (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-700">
+                          {reward?.points_cost ?? redemption.points_cost} pts
+                        </span>
+                      )}{' '}
                       ·{' '}
                       <FormattedDateTime iso={redemption.created_at} />
                     </p>
@@ -868,7 +937,7 @@ export function RewardsAdmin({
                       disabled={isPending(redemption.id)}
                       className="bg-emerald-500 shadow-lg shadow-emerald-500/25 hover:bg-emerald-600"
                     >
-                      Aprovar e debitar
+                      {isLoanReward(reward) ? 'Aprovar empréstimo' : 'Aprovar e debitar'}
                     </Button>
                   </div>
                 </CardContent>
@@ -917,7 +986,15 @@ export function RewardsAdmin({
                     {redemption.dependentName} · {redemption.rewardTitle}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {rewardById.get(redemption.reward_id)?.points_cost ?? redemption.points_cost} pts · tratado em{' '}
+                    {(() => {
+                      const reward = rewardById.get(redemption.reward_id)
+                      return isLoanReward(reward) ? (
+                        <LoanRequestBadge amount={reward?.loan_amount} className="text-xs" />
+                      ) : (
+                        <>{reward?.points_cost ?? redemption.points_cost} pts</>
+                      )
+                    })()}{' '}
+                    · tratado em{' '}
                     <FormattedDateTime iso={getRedemptionDisplayDate(redemption)} />
                   </p>
                 </div>
@@ -957,19 +1034,60 @@ export function RewardsAdmin({
                 defaultValue={editingReward.title}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="edit-reward-cost">Custo em pontos</Label>
-                <Input
-                  id="edit-reward-cost"
-                  name="points_cost"
-                  type="number"
-                  min={1}
-                  step={1}
-                  required
-                  defaultValue={editingReward.points_cost}
+            <div className="grid gap-2">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={editIsLoan}
+                  onChange={(event) => setEditIsLoan(event.target.checked)}
                 />
-              </div>
+                <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50" />
+                <span className="text-sm font-medium">Recompensa do tipo Empréstimo</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {editIsLoan ? (
+                <>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-reward-loan-amount">Valor do empréstimo</Label>
+                    <Input
+                      id="edit-reward-loan-amount"
+                      name="loan_amount"
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      defaultValue={editingReward.loan_amount ?? ''}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-reward-loan-installment">Parcela por tarefa</Label>
+                    <Input
+                      id="edit-reward-loan-installment"
+                      name="loan_installment"
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      defaultValue={editingReward.loan_installment ?? ''}
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-reward-cost">Custo em pontos</Label>
+                  <Input
+                    id="edit-reward-cost"
+                    name="points_cost"
+                    type="number"
+                    min={1}
+                    step={1}
+                    required
+                    defaultValue={editingReward.points_cost}
+                  />
+                </div>
+              )}
               <div className="grid gap-2">
                 <Label htmlFor="edit-reward-emoji">Emoji</Label>
                 <Input

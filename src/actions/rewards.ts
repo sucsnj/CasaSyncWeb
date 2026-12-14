@@ -1186,6 +1186,25 @@ export async function quitDependentLoan(dependentId: string): Promise<ActionResu
     return { ok: false, error: 'O empréstimo mudou durante a quitação. Tente novamente.' }
   }
 
+  const notifInput: NotifyInput & { recipientId: string } = {
+    houseId: activeHouse.id,
+    recipientId: dependentId,
+    actorId: auth.adminId,
+    type: 'REDEMPTION_APPROVED',
+    title: 'Empréstimo quitado',
+    body:
+      remaining > 0
+        ? `Seu empréstimo foi quitado pelo administrador. −${remaining} pts.`
+        : 'Seu empréstimo foi quitado pelo administrador.',
+    link: '/rewards',
+  }
+  await notifyUser(admin, notifInput, { dispatchPush: false })
+  try {
+    await sendPushToUser(dependentId, toPushPayload(notifInput))
+  } catch (err) {
+    console.error('[PUSH] Falha ao disparar push na quitação de empréstimo:', err)
+  }
+
   revalidatePath('/dashboard/admin/houses')
   revalidatePath('/dashboard/dependent')
   return {
