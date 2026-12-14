@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   applyLoanAmortization,
   computeLoanDeduction,
+  loanProgress,
   loanTotalRepayment,
   minLoanInterest,
   normalizeLoanInterest,
@@ -149,6 +150,26 @@ describe('validateLoanRewardInput', () => {
 
   it('ignora recompensa comum', () => {
     expect(validateLoanRewardInput({ type: null })).toBeNull()
+  })
+})
+
+describe('loanProgress', () => {
+  it('calcula pts pagos e percentual', () => {
+    expect(
+      loanProgress({ initial_amount: 120, remaining_amount: 80, installment_amount: 20 })
+    ).toEqual({ total: 120, remaining: 80, paid: 40, percent: 33 })
+  })
+
+  it('dívida zerada não divide por zero', () => {
+    expect(
+      loanProgress({ initial_amount: 0, remaining_amount: 0, installment_amount: 20 })
+    ).toEqual({ total: 0, remaining: 0, paid: 0, percent: 0 })
+  })
+
+  it('quitação completa chega a 100%', () => {
+    expect(
+      loanProgress({ initial_amount: 120, remaining_amount: 0, installment_amount: 20 }).percent
+    ).toBe(100)
   })
 })
 

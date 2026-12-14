@@ -7,6 +7,27 @@ export type LoanRewardInput = {
   interestPercent?: number
 }
 
+/** Resumo do andamento de um empréstimo ativo (navbar, visão geral etc.). */
+export type LoanProgressSummary = {
+  initial_amount: number
+  remaining_amount: number
+  installment_amount: number
+}
+
+/** Progresso do empréstimo em pts pagos e percentual (0–100). */
+export function loanProgress(loan: LoanProgressSummary): {
+  total: number
+  remaining: number
+  paid: number
+  percent: number
+} {
+  const total = Math.max(0, Math.trunc(loan.initial_amount))
+  const remaining = Math.max(0, Math.min(total, Math.trunc(loan.remaining_amount)))
+  const paid = Math.max(0, total - remaining)
+  const percent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0
+  return { total, remaining, paid, percent }
+}
+
 export function isLoanRewardType(type: unknown): type is 'loan' {
   return type === 'loan'
 }

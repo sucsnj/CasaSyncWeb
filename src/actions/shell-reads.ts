@@ -13,10 +13,12 @@ import { getMyNotifications } from '@/utils/notifications'
 import { getActivePunishment } from '@/utils/active-punishment'
 import { hasClaimableAchievement } from '@/utils/achievement-progress'
 import { getDueComunicados } from '@/actions/comunicados'
+import { createAdminClient } from '@/utils/supabase/admin'
 import type { NotificationRow } from '@/types/notifications'
 import type { DueComunicado } from '@/utils/comunicados'
 import type { QuickMessageSettings } from '@/utils/settings'
 import type { ActivePunishment } from '@/utils/punishments'
+import type { LoanProgressSummary } from '@/utils/loan'
 
 export type ShellBundle = {
   userId: string
@@ -39,6 +41,8 @@ export type ShellBundle = {
   hasClaimableAchievement?: boolean
   /** DEPENDENT: tutores da casa (para a visão geral). */
   tutors?: Tutor[]
+  /** DEPENDENT: empréstimo ativo (andamento na navbar e visão geral), se houver. */
+  activeLoan?: LoanProgressSummary | null
 }
 
 /**
@@ -92,6 +96,19 @@ export async function getShellBundle(): Promise<ShellBundle> {
   const tutors =
     !isAdmin && dependentHouse ? await getHouseTutors(dependentHouse.id) : undefined
 
+  // Empréstimo ativo do dependente (andamento na navbar e na visão geral).
+  let activeLoan: LoanProgressSummary | null = null
+  if (!isAdmin) {
+    const admin = createAdminClient()
+    const { data: loan } = await admin
+      .from('dependent_loans')
+      .select('initial_amount, remaining_amount, installment_amount')
+      .eq('dependent_id', user.id)
+      .eq('status', 'active')
+      .maybeSingle()
+    activeLoan = loan ?? null
+  }
+
   return {
     userId: user.id,
     role: isAdmin ? 'ADMIN' : 'DEPENDENT',
@@ -111,5 +128,6 @@ export async function getShellBundle(): Promise<ShellBundle> {
     dueComunicados,
     hasClaimableAchievement: isAdmin ? undefined : hasClaimable,
     tutors,
+    activeLoan,
   }
 }

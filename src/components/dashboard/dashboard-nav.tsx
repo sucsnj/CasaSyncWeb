@@ -3,17 +3,19 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ArrowLeft, CircleCheck, Gift, House, LayoutDashboard, ListTodo, Megaphone, Package, SlidersHorizontal, Trophy, UserPen } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Gift, HandCoins, House, LayoutDashboard, ListTodo, Megaphone, Package, SlidersHorizontal, Trophy, UserPen } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { SignOutButton } from '@/components/auth/sign-out-button'
 import { NotificationsBell } from '@/components/notifications/notifications-bell'
 import { Modal } from '@/components/ui/modal'
 import { useClaimableAchievement } from '@/hooks/use-claimable-achievement'
+import { useKeyAction } from '@/hooks/use-key-action'
 import { PunishmentIndicator } from '@/components/punishments/punishment-indicator'
 import { selectHouse } from '@/actions/houses'
 import { useInvalidateShell } from '@/hooks/queries/use-shell'
 import { ProfileEditor } from '@/components/dashboard/profile-editor'
+import { loanProgress, type LoanProgressSummary } from '@/utils/loan'
 import type { NotificationRow } from '@/types/notifications'
 import type { QuickMessageSettings } from '@/utils/settings'
 import type { ActivePunishment } from '@/utils/punishments'
@@ -53,6 +55,7 @@ export function DashboardNav({
   activeHouseId,
   houseNames,
   houseName,
+  activeLoan,
 }: {
   items: NavItem[]
   userName?: string | null
@@ -80,22 +83,30 @@ export function DashboardNav({
   houseNames?: Record<string, string>
   /** Nome da casa ativa — exibido abaixo do nome do app no header. */
   houseName?: string | null
+  /** DEPENDENT: empréstimo de pontos ativo (ícone de andamento ao lado do saldo). */
+  activeLoan?: LoanProgressSummary | null
 }) {
   const pathname = usePathname()
   const router = useRouter()
   const invalidateShell = useInvalidateShell()
   const [showAccount, setShowAccount] = useState(false)
   const [accountView, setAccountView] = useState<'menu' | 'edit'>('menu')
+  // O andamento fecha sozinho ao navegar: guarda a rota em que foi aberto.
+  const [loanOpenPath, setLoanOpenPath] = useState<string | null>(null)
+  const showLoan = loanOpenPath === pathname
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null)
   const claimable = useClaimableAchievement(hasClaimableAchievement)
   const initial = userName?.trim()?.[0]?.toUpperCase() ?? 'U'
   const avatarFailed = failedAvatarUrl === avatarUrl
   const brandHref = items[0]?.href ?? '/'
   const isAdmin = role === 'ADMIN'
+  const loanInfo = activeLoan ? loanProgress(activeLoan) : null
   const openAccount = () => {
     setAccountView('menu')
     setShowAccount(true)
   }
+
+  useKeyAction('Escape', () => setLoanOpenPath(null), { enabled: showLoan })
 
   /**
    * Clique numa notificação **push** (o app estava em background ou fechado).
@@ -219,6 +230,49 @@ export function DashboardNav({
               <span className="flex items-center rounded-full bg-amber-400 px-2.5 py-1 text-sm font-bold text-slate-900 shadow-sm">
                 {points} pts
               </span>
+            ) : null}
+            {activeLoan && loanInfo ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setLoanOpenPath(showLoan ? null : pathname)}
+                  aria-expanded={showLoan}
+                  aria-label="Andamento do empréstimo"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-amber-300 transition-all duration-200 hover:bg-white/25 active:scale-95"
+                >
+                  <HandCoins className="size-4" />
+                </button>
+                {showLoan ? (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Fechar andamento do empréstimo"
+                      className="fixed inset-0 z-40 cursor-default"
+                      onClick={() => setLoanOpenPath(null)}
+                    />
+                    <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl">
+                      <p className="flex items-center gap-1.5 text-sm font-semibold">
+                        <HandCoins className="size-4 text-emerald-600" />
+                        Empréstimo ativo
+                      </p>
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all"
+                          style={{ width: `${loanInfo.percent}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-xs font-medium text-slate-600">
+                        {loanInfo.paid} de {loanInfo.total} pts pagos ({loanInfo.percent}%)
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Restam{' '}
+                        <strong className="text-slate-700">{loanInfo.remaining} pts</strong> ·
+                        parcela de {activeLoan.installment_amount} pts por tarefa aprovada
+                      </p>
+                    </div>
+                  </>
+                ) : null}
+              </div>
             ) : null}
             <button
               type="button"

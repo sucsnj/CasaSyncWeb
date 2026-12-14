@@ -141,6 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         activeHouseId={shell.houseId}
         houseNames={shell.houseNames}
         houseName={shell.houseName}
+        activeLoan={shell.activeLoan}
       />
       <RealtimeToastListener userId={appSession.userId} />
       <PushNotificationsSetup userId={appSession.userId} />

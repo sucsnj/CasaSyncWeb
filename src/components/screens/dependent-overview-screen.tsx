@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { loanProgress } from '@/utils/loan'
 
 const actions = [
   {
@@ -45,8 +46,9 @@ export function DependentOverviewScreen() {
   if (isPending && !data) return <PageSkeleton cards={3} cols={2} />
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
-  const { profile, houseName, tutors } = data
+  const { profile, houseName, tutors, activeLoan } = data
   const firstName = profile.full_name?.split(' ')[0] ?? ''
+  const loanInfo = activeLoan ? loanProgress(activeLoan) : null
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,6 +74,23 @@ export function DependentOverviewScreen() {
             <p className="font-heading text-4xl font-bold tracking-tight text-white">
               {profile.points ?? 0} pts
             </p>
+            {activeLoan && loanInfo ? (
+              <div className="mt-3 flex flex-col gap-1.5">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/25">
+                  <div
+                    className="h-full rounded-full bg-white transition-all"
+                    style={{ width: `${loanInfo.percent}%` }}
+                  />
+                </div>
+                <p className="text-sm font-medium text-white/90">
+                  Empréstimo: {loanInfo.paid} de {loanInfo.total} pts pagos (
+                  {loanInfo.percent}%) · restam {loanInfo.remaining} pts
+                </p>
+                <p className="text-xs text-white/80">
+                  Parcela de {activeLoan.installment_amount} pts por tarefa aprovada.
+                </p>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
