@@ -496,8 +496,9 @@ export function TasksAdmin({
   }
 
   function handleSetOnHold(task: Task, onHold: boolean) {
-    // Pausar: o card sai da lista de pendentes e some para o dependente. A
-    // reativação devolve para PENDING com prazo novo.
+    // Pausar: o card sai da lista de pendentes e some para o dependente, com o
+    // decaimento congelado no valor corrente. A reativação devolve para PENDING
+    // mantendo um prazo futuro editado na espera (senão calcula um novo).
     // Prefere a linha autoritativa devolvida pela action (status, prazo e
     // `decay_started_at` reais) — o `run` reconcilia assim que ela responder.
     void runTaskTransition(
@@ -509,16 +510,31 @@ export function TasksAdmin({
             status: 'ON_HOLD',
             extension_requested: false,
             extension_reason: null,
-            points: task.status === 'NOT_DELIVERED' ? 0 : task.points,
+            points:
+              task.status === 'NOT_DELIVERED'
+                ? 0
+                : task.status === 'APPROVED'
+                  ? task.points
+                  : getTaskCurrentPoints(
+                    task.points,
+                    getTaskDecayStart(task.created_at, task.decay_started_at),
+                    task.due_date,
+                    decay
+                  ),
+            decay_started_at: new Date().toISOString(),
           }
           : {
             ...task,
             status: 'PENDING',
-            due_date: new Date(
-              Date.now() + defaultDueDays * 24 * 60 * 60 * 1000
-            ).toISOString(),
+            due_date:
+              task.due_date && new Date(task.due_date).getTime() > Date.now()
+                ? task.due_date
+                : new Date(
+                  Date.now() + defaultDueDays * 24 * 60 * 60 * 1000
+                ).toISOString(),
             extension_requested: false,
             extension_reason: null,
+            decay_started_at: new Date().toISOString(),
           },
       async () => {
         const result = await setTaskOnHold(task.id, onHold)
@@ -1563,28 +1579,30 @@ export function TasksAdmin({
                               type="number"
                             />
                           </div>
-                          {/* Prazo não é editável aqui: a reativação SEMPRE calcula um
-                              prazo novo (agora + padrão da casa), então editar o
-                              campo agora seria descartado em silêncio. */}
+                          {/* O prazo pode ser editado na espera: ao reativar,
+                              um prazo futuro/válido é preservado; senão um novo
+                              (agora + padrão da casa) é calculado. */}
                           <div className="grid gap-1">
                             <span className="text-xs text-slate-500">
-                              Prazo atual (temporário)
+                              Data limite
                             </span>
-                            <p className="flex min-h-12 items-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">
-                              {task.due_date ? (
-                                <FormattedDateTime iso={task.due_date} />
-                              ) : (
-                                'sem prazo'
-                              )}
-                            </p>
+                            <DebouncedField
+                              value={isoToDateTimeLocalValue(task.due_date)}
+                              onSave={saveDueDate(task.id)}
+                              type="datetime-local"
+                              onSavingStatusChange={(status) => {
+                                setSavingStatuses(prev => ({ ...prev, [task.id]: status }));
+                              }}
+                            />
                           </div>
                         </div>
 
                         <p className="mt-1 text-xs text-slate-400">
                           Em espera: invisível para o dependente (ele não vê, não
-                          conclui e não pede mais tempo). Você pode editar o que
-                          quiser; ao voltar, ela retorna como pendente com prazo
-                          novo e o decaimento reiniciado
+                          conclui e não pede mais tempo), com o decaimento pausado.
+                          Você pode editar o que quiser; ao voltar, ela retorna como
+                          pendente mantendo o prazo se ele ainda for futuro (senão
+                          recebe prazo novo) e o decaimento reinicia
                           {task.points === 0
                             ? ' — valendo 0 pontos (penalidade já aplicada).'
                             : '.'}

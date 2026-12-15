@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getTaskSlaStatus } from '@/utils/task-sla'
+import { getReactivationDueDate, getTaskSlaStatus } from '@/utils/task-sla'
 
 describe('getTaskSlaStatus', () => {
   it('sem prazo → normal', () => {
@@ -30,5 +30,32 @@ describe('getTaskSlaStatus', () => {
     expect(getTaskSlaStatus(due.toISOString(), now, 0)).toBe('normal')
     const past = new Date('2025-12-31T00:00:00Z')
     expect(getTaskSlaStatus(past.toISOString(), now, 0)).toBe('overdue')
+  })
+})
+
+describe('getReactivationDueDate', () => {
+  const now = new Date('2026-01-01T00:00:00Z')
+
+  it('preserva prazo futuro válido', () => {
+    const due = new Date('2026-01-10T00:00:00Z').toISOString()
+    expect(getReactivationDueDate(due, 1, now)).toEqual({
+      dueDate: due,
+      preserved: true,
+    })
+  })
+
+  it('calcula agora + N dias quando o prazo passou, é inválido ou ausente', () => {
+    const expected = new Date('2026-01-03T00:00:00Z').toISOString()
+    expect(
+      getReactivationDueDate(new Date('2025-12-20T00:00:00Z').toISOString(), 2, now)
+    ).toEqual({ dueDate: expected, preserved: false })
+    expect(getReactivationDueDate('not-a-date', 2, now)).toEqual({
+      dueDate: expected,
+      preserved: false,
+    })
+    expect(getReactivationDueDate(null, 2, now)).toEqual({
+      dueDate: expected,
+      preserved: false,
+    })
   })
 })

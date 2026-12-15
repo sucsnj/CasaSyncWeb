@@ -54,5 +54,6 @@ Rode estritamente nesta ordem antes de entregar qualquer código:
 
 ## Versionamento (SemVer)
 - `package.json` é a fonte da versão (lida pelo app via `src/lib/app-version.ts`, exibida no perfil). Registre mudanças no `CHANGELOG.md` (Keep a Changelog).
+- **Sempre que necessário, o agente atualiza a versão do app** seguindo estas regras: bump em `package.json`, `versionName` do Android e entrada correspondente no `CHANGELOG.md` (mudança só de docs/agentes não exige bump).
 - **MINOR** (`1.x.0`) em novas funcionalidades; **PATCH** (`1.x.y`) em correções; **MAJOR** em quebras.
 - `android/app/build.gradle`: `versionName` acompanha **exatamente** a versão do `package.json`; `versionCode` só incrementa quando houver alteração nativa que exija novo APK.

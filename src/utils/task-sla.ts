@@ -25,3 +25,27 @@ export function getTaskSlaStatus(
   const remaining = due.getTime() - now.getTime()
   return remaining <= dueSoonHours * 60 * 60 * 1000 ? 'dueSoon' : 'normal'
 }
+
+/**
+ * Prazo ao reativar uma tarefa em espera: preserva o prazo atual se ele for
+ * válido e futuro (o ADMIN pode ter editado durante a espera); senão calcula
+ * `agora + defaultDueDays`.
+ */
+export function getReactivationDueDate(
+  dueDate: string | null | undefined,
+  defaultDueDays: number,
+  now: Date = new Date()
+): { dueDate: string; preserved: boolean } {
+  if (dueDate) {
+    const due = new Date(dueDate)
+    if (!Number.isNaN(due.getTime()) && due.getTime() > now.getTime()) {
+      return { dueDate: due.toISOString(), preserved: true }
+    }
+  }
+  return {
+    dueDate: new Date(
+      now.getTime() + defaultDueDays * 24 * 60 * 60 * 1000
+    ).toISOString(),
+    preserved: false,
+  }
+}

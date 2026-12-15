@@ -30,6 +30,7 @@ import {
   getHouseTextLimitsSettings,
 } from '@/utils/house-settings'
 import { getTaskCurrentPoints, getTaskDecayStart } from '@/utils/task-decay'
+import { getReactivationDueDate } from '@/utils/task-sla'
 import { computeLoanDeduction } from '@/utils/loan'
 import {
   attachmentTypeFromName,
@@ -1252,7 +1253,7 @@ export async function setTaskOnHold(
 
   const { data: task } = await admin
     .from('tasks')
-    .select('house_id, status, assigned_to, title')
+    .select('house_id, status, assigned_to, title, points, created_at, decay_started_at, due_date')
     .eq('id', taskId)
     .maybeSingle()
 
@@ -1273,6 +1274,22 @@ export async function setTaskOnHold(
       }
     }
 
+    // Decaimento pausado: congela o valor CORRENTE na base ao entrar em espera
+    // (a reativação reinicia o relógio, então ele só volta a contar pendente).
+    // "Não entregue" já vale 0 (penalidade definitiva) e aprovada é histórico.
+    let frozenPoints: number | undefined
+    if (task.status === 'NOT_DELIVERED') {
+      frozenPoints = 0
+    } else if (task.status !== 'APPROVED') {
+      const decaySettings = await getHouseTaskDecaySettings(activeHouse.id)
+      frozenPoints = getTaskCurrentPoints(
+        task.points,
+        getTaskDecayStart(task.created_at, task.decay_started_at),
+        task.due_date,
+        decaySettings
+      )
+    }
+
     const { data: held, error } = await admin
       .from('tasks')
       .update({
@@ -1281,9 +1298,8 @@ export async function setTaskOnHold(
         // dependente pede de novo quando ela voltar.
         extension_requested: false,
         extension_reason: null,
-        // Penalidade definitiva: uma "não entregue" entra em espera já valendo 0
-        // (o débito não volta em nenhum fluxo de reabertura).
-        ...(task.status === 'NOT_DELIVERED' ? { points: 0 } : {}),
+        ...(frozenPoints !== undefined ? { points: frozenPoints } : {}),
+        decay_started_at: new Date().toISOString(),
       })
       .eq('id', taskId)
       // guard: outra pessoa pode ter aprovado/concluído no meio do clique.
@@ -1343,11 +1359,13 @@ export async function setTaskOnHold(
   )
   if (limitError) return { ok: false, error: limitError }
 
-  // Prazo padrão de reativação derivado das settings da casa (agora + N dias).
+  // Prazo de reativação: preserva o prazo atual se ele foi editado durante a
+  // espera e ainda é futuro/válido; senão derivado das settings (agora + N dias).
   const slaSettings = await getHouseTaskSlaSettings(activeHouse.id)
-  const nextDue = new Date(
-    Date.now() + slaSettings.defaultDueDays * 24 * 60 * 60 * 1000
-  ).toISOString()
+  const { dueDate: nextDue, preserved } = getReactivationDueDate(
+    task.due_date,
+    slaSettings.defaultDueDays
+  )
 
   const { data: released, error } = await admin
     .from('tasks')
@@ -1387,7 +1405,9 @@ export async function setTaskOnHold(
       actorId: auth.adminId,
       type: 'TASK_RESTORED',
       title: 'Tarefa reativada',
-      body: `"${task.title}" voltou para a sua lista com novo prazo.`,
+      body: preserved
+        ? `"${task.title}" voltou para a sua lista mantendo o prazo definido pelo tutor.`
+        : `"${task.title}" voltou para a sua lista com novo prazo.`,
       link: '/tasks',
     })
   }
@@ -1397,7 +1417,9 @@ export async function setTaskOnHold(
   return {
     ok: true,
     data: { task: released },
-    message: `Tarefa reativada: prazo reiniciado para +${slaSettings.defaultDueDays} dia(s).`,
+    message: preserved
+      ? 'Tarefa reativada: prazo mantido.'
+      : `Tarefa reativada: prazo reiniciado para +${slaSettings.defaultDueDays} dia(s).`,
   }
 }
 
