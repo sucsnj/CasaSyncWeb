@@ -4,8 +4,21 @@ import type { Database } from '@/types/database'
 
 const PUBLIC_PATHS = ['/login', '/register', '/auth']
 
+/**
+ * Rotas acessíveis **sem sessão**, sem redirecionar quem já está logado:
+ * a tela de aviso do anexo HTML e as rotas que servem os bytes. A aba nova pode
+ * não compartilhar a sessão do app (ex.: navegador externo aberto pelo Android),
+ * e a página do anexo não deve pedir senha (ADR-0025). O id do anexo (UUID) é a
+ * capacidade de acesso; o conteúdo roda em origem opaca.
+ */
+const SESSIONLESS_PATHS = ['/abrir-anexo', '/api/task-attachment', '/api/chest-item']
+
+function matchesPath(pathname: string, paths: string[]): boolean {
+  return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
+
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  return matchesPath(pathname, PUBLIC_PATHS)
 }
 
 function dashboardForRole(role: Database['public']['Enums']['user_role'] | undefined): string | null {
@@ -52,9 +65,9 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  // Nenhum usuário autenticado: apenas rotas públicas são permitidas.
+  // Nenhum usuário autenticado: apenas rotas públicas/sem sessão são permitidas.
   if (!user) {
-    if (isPublicPath(pathname)) {
+    if (isPublicPath(pathname) || matchesPath(pathname, SESSIONLESS_PATHS)) {
       return supabaseResponse
     }
 

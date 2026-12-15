@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getSessionProfile } from '@/utils/house'
 import { getHouseAttachmentSettings } from '@/utils/house-settings'
 import { loadHtmlAttachment, type HtmlAttachmentKind } from '@/utils/attachment-html'
 import { OpenHtmlAttachment } from '@/components/attachments/open-html-attachment'
@@ -15,6 +14,12 @@ export const dynamic = 'force-dynamic'
 /**
  * AVISO ANTES DE ABRIR UM ANEXO HTML (ADR-0025).
  *
+ * **Sem sessão de propósito:** a aba nova (ex.: navegador externo aberto pelo
+ * app Android) não compartilha a sessão do app, e pedir login aqui conflitava
+ * com a regra desta tela: **nunca digitar a senha do CasaSync numa página que
+ * exibe conteúdo de terceiros**. O id do anexo é um UUID inatingível — o link é
+ * a capacidade de acesso (ver `src/utils/attachment-html.ts`).
+ *
  * **Por que existe:** a página é servida em origem opaca (`CSP: sandbox
  * allow-scripts`), então um script dentro dela **não** alcança a conta de quem
  * abre — não lê cookie, não vê `localStorage`, não mexe no app. O que ela pode
@@ -27,10 +32,8 @@ export const dynamic = 'force-dynamic'
  * e que senha não se digita ali. A mesma ideia que o Gmail e o Google Docs usam
  * com anexo HTML.
  *
- * **O que ela NÃO é:** não é fronteira de autorização. Quem souber a URL crua
- * (`/api/task-attachment/...`) pula o aviso — e pode, porque o aviso é sobre
- * confiança, não sobre permissão. A autorização real está em
- * `loadHtmlAttachment` e é a mesma das rotas de API.
+ * **O que ela NÃO é:** não é fronteira de autorização. O isolamento do conteúdo
+ * fica no sandbox/CSP e a confiança do material é humana (aviso + fricção).
  *
  * **Por que fica fora do grupo `(app)`:** é tela de segurança, não tela do app.
  * Sem a nav fica óbvio que o contexto mudou (e o shell custaria as leituras de
@@ -42,9 +45,6 @@ export default async function AbrirAnexoPage({
   searchParams: Promise<{ kind?: string; id?: string }>
 }) {
   const { kind, id } = await searchParams
-
-  const { user } = await getSessionProfile()
-  if (!user) redirect('/login')
 
   const parsedKind: HtmlAttachmentKind | null =
     kind === 'task' ? 'task' : kind === 'chest' ? 'chest' : null

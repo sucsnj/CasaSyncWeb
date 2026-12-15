@@ -140,3 +140,16 @@ JavaScript. Por isso o aviso + fricção continuam sendo o controle real.
   browser bloqueia JS e submissão de PDF, então o risco é bem menor e ficou fora
   do escopo. **SVG foi excluído** da lista de anexos e do `ImageUpload` — SVG é
   capaz de executar script e seria servido na origem do storage.
+
+## Atualização (2026-12-15)
+
+A tela de aviso e as rotas de bytes (`/api/task-attachment/[taskId]`,
+`/api/chest-item/[itemId]`) passam a funcionar **sem sessão** (capability URL):
+o id do anexo é um UUID v4 inatingível e é a autorização. Motivo: a aba nova não
+compartilha a sessão do app (ex.: navegador externo aberto pelo Android) e o
+redirecionamento para login conflitava com a regra central desta tela — **nunca
+digitar a senha do CasaSync numa página que exibe conteúdo de terceiros**. O
+isolamento não muda: o HTML continua servido em origem opaca com a CSP do
+ADR-0025, e o aviso humano segue mitigando phishing. No proxy, `/abrir-anexo` e
+as duas rotas de API entraram em `SESSIONLESS_PATHS` (acessíveis sem sessão e
+sem redirecionar quem já está logado).

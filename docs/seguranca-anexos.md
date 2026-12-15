@@ -42,7 +42,7 @@ O material é servido pela rota do app em **origem opaca**
 | A6 | **PDF** servido fora da nossa CSP | 🟡 baixa-média | rota própria com CSP |
 | A7 | **Link externo**: destino arbitrário, sem reputação | 🟠 média | reputação / warning mais forte |
 | A8 | **Auto-link do browser** em texto livre | 🟢 baixa | recusar URL no texto (decisão conscious) |
-| A9 | **Sem rate limit** na rota de HTML | 🟢 baixa | rate limit por sessão |
+| A9 | **Sem rate limit** na rota de HTML | 🟢 baixa | rate limit por IP (a rota não exige sessão desde 2026-12-15) |
 | A10 | `house_id` vaza na URL do storage | ⚪ info | folder opaca |
 
 **A decisão que carrega quase tudo:** `allow-scripts` (A1 + A2). Sem ele não existe

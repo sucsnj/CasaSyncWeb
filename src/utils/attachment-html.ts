@@ -1,5 +1,4 @@
 import { createAdminClient } from '@/utils/supabase/admin'
-import { getSessionProfile } from '@/utils/house'
 import { getHouseAttachmentSettings } from '@/utils/house-settings'
 
 /**
@@ -10,12 +9,16 @@ import { getHouseAttachmentSettings } from '@/utils/house-settings'
  * Server-only: usa o cliente service-role, então nunca pode entrar num client
  * component.
  *
- * **Por que um módulo só:** a autorização do anexo tem regra diferente por tipo
- * (dependente só abre a tarefa **dele**; no baú, qualquer membro da casa), e ela
- * é a barreira real do arquivo. Com a tela de aviso isso deixou de ser o lugar
- * único que faz a checagem — a regra passaria a existir em três arquivos, e o
- * primeiro que esquecesse abriria anexo de outra pessoa. Aqui ela mora uma vez e
- * as três telas só consomem.
+ * **Modelo de acesso (capability URL):** o id do anexo é um UUID v4
+ * inatingível por tentativa — saber o link é a autorização, como um link
+ * secreto. A página de aviso e as rotas podem ser abertas **sem sessão**: o
+ * contexto de nova aba (ex.: app Android abrindo o navegador externo) não
+ * compartilha a sessão do app, e exigir login ali conflitava com a regra de
+ * nunca digitar a senha do CasaSync numa página que exibe conteúdo de terceiros.
+ *
+ * **Por que um módulo só:** a leitura da linha do anexo e as regras de exibição
+ * (casa com anexos desligados, meta do aviso) valem para as três telas; a
+ * barreira contra o conteúdo malicioso é o sandbox/CSP abaixo, não a sessão.
  *
  * **Por que o HTML é servido pelo app:** o Supabase Storage força
  * `Content-Type: text/plain` em `text/html` (mitigação de XSS deliberada,
@@ -58,16 +61,10 @@ export type HtmlAttachmentInfo = {
  * Motivo da recusa — vira o status HTTP da rota, sem ambiguidade.
  *
  * `attachments_disabled` é o caso da chave `attachments` (ADR-0026): a casa
- * desligou os anexos daquele módulo. É um `403` como `unauthorized`, mas com
- * mensagem própria — quem está autorizado já é membro da casa, então saber que a
- * opção está desligada não revela nada. **Nenhum destes motivos diz se o anexo
+ * desligou os anexos daquele módulo. **Nenhum destes motivos diz se o anexo
  * existe** (o `not_found` cobre "não existe" e "não é HTML" juntos).
  */
-export type HtmlAttachmentFailure =
-  | 'no_session'
-  | 'unauthorized'
-  | 'not_found'
-  | 'attachments_disabled'
+export type HtmlAttachmentFailure = 'not_found' | 'attachments_disabled'
 
 /**
  * Linha do anexo já **normalizada** entre os dois módulos: `tasks` guarda a URL
@@ -82,12 +79,10 @@ type NormalizedRow = {
   type: string | null
   fileName: string | null
   createdBy: string | null
-  /** Só a tarefa tem dono: é o que separa "meu anexo" de "anexo de outro". */
-  assignedTo: string | null
 }
 
 /**
- * Carrega o anexo HTML e **autoriza** quem está pedindo.
+ * Carrega o anexo HTML. Sem sessão: o id (UUID) é a capacidade de acesso.
  *
  * `meta: true` resolve também **quem enviou** e a **casa** (2 leituras em
  * `Promise.all`). É **opt-in** porque quem só serve os bytes não usa esses dados:
@@ -103,9 +98,6 @@ export async function loadHtmlAttachment(
   | { ok: true; info: HtmlAttachmentInfo }
   | { ok: false; reason: HtmlAttachmentFailure }
 > {
-  const { user, profile } = await getSessionProfile()
-  if (!user || !profile) return { ok: false, reason: 'no_session' }
-
   const admin = createAdminClient()
   const row = await selectAttachmentRow(admin, kind, id)
 
@@ -116,14 +108,6 @@ export async function loadHtmlAttachment(
   if (!row || !row.url || row.type !== 'text/html') {
     return { ok: false, reason: 'not_found' }
   }
-
-  const authorized = await canOpenHtmlAttachment(admin, {
-    houseId: row.houseId,
-    userId: user.id,
-    role: profile.user_role,
-    ownsIt: kind === 'task' ? row.assignedTo === user.id : null,
-  })
-  if (!authorized) return { ok: false, reason: 'unauthorized' }
 
   // A casa desligou os anexos deste módulo? (ADR-0026). O HTML é o **único** tipo
   // de anexo que passa pelo app — imagem/vídeo/PDF/link vão pela URL pública do
@@ -176,7 +160,7 @@ async function selectAttachmentRow(
     const { data } = await admin
       .from('tasks')
       .select(
-        'house_id, title, assigned_to, created_by, image_url, attachment_name, attachment_type, attachment_chest_item_id'
+        'house_id, title, created_by, image_url, attachment_name, attachment_type, attachment_chest_item_id'
       )
       .eq('id', id)
       .maybeSingle()
@@ -196,7 +180,6 @@ async function selectAttachmentRow(
         type: chest.file_type,
         fileName: chest.file_name ?? data.title,
         createdBy: chest.created_by,
-        assignedTo: data.assigned_to,
       }
     }
 
@@ -207,7 +190,6 @@ async function selectAttachmentRow(
       type: data.attachment_type,
       fileName: data.attachment_name,
       createdBy: data.created_by,
-      assignedTo: data.assigned_to,
     }
   }
 
@@ -224,49 +206,7 @@ async function selectAttachmentRow(
     type: data.file_type,
     fileName: data.file_name,
     createdBy: data.created_by,
-    assignedTo: null,
   }
-}
-
-/**
- * Membro da casa do anexo — e, no caso da tarefa, o **dono**.
- *
- * ADMIN precisa ser `ADMIN` da casa (co-gestão por PIN vale); DEPENDENT precisa
- * estar na casa **e** ser o responsável pela tarefa. É a mesma checagem que a
- * policy de SELECT faria, aqui em service-role — porque é o canal que serve o
- * conteúdo.
- */
-async function canOpenHtmlAttachment(
-  admin: ReturnType<typeof createAdminClient>,
-  args: {
-    houseId: string
-    userId: string
-    role: string
-    /** `null` = o anexo não tem dono (baú). */
-    ownsIt: boolean | null
-  }
-): Promise<boolean> {
-  if (args.role === 'ADMIN') {
-    const { data: member } = await admin
-      .from('house_members')
-      .select('id')
-      .eq('house_id', args.houseId)
-      .eq('profile_id', args.userId)
-      .eq('role', 'ADMIN')
-      .maybeSingle()
-    return Boolean(member)
-  }
-
-  // Tarefa de outra pessoa: nem chega a consultar a casa.
-  if (args.ownsIt === false) return false
-
-  const { data: member } = await admin
-    .from('house_members')
-    .select('id')
-    .eq('house_id', args.houseId)
-    .eq('profile_id', args.userId)
-    .maybeSingle()
-  return Boolean(member)
 }
 
 /**
@@ -364,22 +304,16 @@ export function htmlAttachmentHeaders(fileName: string): Record<string, string> 
  *
  * Antes cada rota tinha a sua cópia (idêntica, mas cópia): o dia que uma learnsse
  * um motivo novo e a outra não, uma serviria anexo onde a outra recusa. O mapa mora
- * junto da autorização, que é a parte que não pode divergir.
+ * junto da regra de leitura, que é a parte que não pode divergir.
  *
  * Nenhum motivo revela se o anexo existe: `not_found` cobre "não existe" e "não é
- * HTML" ao mesmo tempo, e `unauthorized`/`attachments_disabled` são 403 para quem
- * não tem relação com o material. O corpo é texto simples, sem HTML.
+ * HTML" ao mesmo tempo, e `attachments_disabled` é 403 quando a casa desligou o
+ * módulo. O corpo é texto simples, sem HTML.
  */
 export function htmlAttachmentFailureResponse(
   reason: HtmlAttachmentFailure,
   notFoundMessage: string
 ): Response {
-  if (reason === 'no_session') {
-    return new Response('Não autorizado', { status: 401 })
-  }
-  if (reason === 'unauthorized') {
-    return new Response('Não autorizado', { status: 403 })
-  }
   if (reason === 'attachments_disabled') {
     return new Response('Anexos desativados nesta casa', { status: 403 })
   }
