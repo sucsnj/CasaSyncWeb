@@ -49,6 +49,7 @@ Rode estritamente nesta ordem antes de entregar qualquer código:
   - Shells usam `max-w-7xl`. Padding de página fica **apenas** na raiz da rota (`layout.tsx`), nunca repetido em subpáginas.
   - Não use variantes `2xl:` do Tailwind (use `min-[1536px]:`).
 - **Git:** Commits curtos em português, apenas quando solicitado.
+- **Sugestão de commit:** Ao terminar uma implementação ou alteração de código, quando todos os testes passarem, sugira uma mensagem de commit: uma frase curta e intuitiva em pt-BR descrevendo a mudança (ex.: `adiciona juros configuráveis no empréstimo de pontos`). Sugerir não é commitar — só execute o commit se o usuário pedir.
 - **Manutenção de Docs:** Se a tarefa alterar uma regra de negócio, fluxo de sistema ou modelo de dados, **atualize o arquivo correspondente na pasta `docs/`** (ex: `docs/business-rules.md`, `docs/architecture.md`) de forma sintética antes de concluir.
 
 ## Versionamento (SemVer)
