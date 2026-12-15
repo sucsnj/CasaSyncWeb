@@ -173,7 +173,7 @@ export const getHouseAttachmentBudgetSettings = cache(
 /**
  * Anexos da casa (ADR-0026). Lida nas actions de tarefa e de baú (para recusar
  * anexo quando a casa desligou), nas rotas `/api/...` do anexo (recusar leitura com
- * 403) e na tela `/abrir-anexo` (pular o aviso). Sai da **mesma** leitura por casa
+ * 403) e na tela `/open-attachment` (pular o aviso). Sai da **mesma** leitura por casa
  * das outras chaves — o toggle não cria round-trip novo.
  */
 export const getHouseAttachmentSettings = cache(

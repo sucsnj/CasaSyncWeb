@@ -25,7 +25,7 @@ phishing, e depende só da paciência de quem lê.
 
 ## Decisão
 1. **Aviso obrigatório antes de abrir, só para o dependente.** O clique no chip de
-   HTML vai para `/abrir-anexo?kind=…&id=…` (`src/app/abrir-anexo/page.tsx`), uma
+   HTML vai para `/open-attachment?kind=…&id=…` (`src/app/open-attachment/page.tsx`), uma
    tela **do próprio app** que diz, em linguagem direta, de quem o material veio e
    que senha não se digita ali. O ADMIN não passa por ela (é quem enviou) e
    imagem/vídeo/PDF seguem diretos pela URL do storage.
@@ -150,6 +150,6 @@ compartilha a sessão do app (ex.: navegador externo aberto pelo Android) e o
 redirecionamento para login conflitava com a regra central desta tela — **nunca
 digitar a senha do CasaSync numa página que exibe conteúdo de terceiros**. O
 isolamento não muda: o HTML continua servido em origem opaca com a CSP do
-ADR-0025, e o aviso humano segue mitigando phishing. No proxy, `/abrir-anexo` e
+ADR-0025, e o aviso humano segue mitigando phishing. No proxy, `/open-attachment` e
 as duas rotas de API entraram em `SESSIONLESS_PATHS` (acessíveis sem sessão e
 sem redirecionar quem já está logado).

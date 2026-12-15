@@ -69,7 +69,7 @@ exfiltração nenhuma — ao custo de quebrar anexo que precise de JavaScript.
     a página renderiza com CSS e **não executa JS**, logo não há exfiltração; custo:
     anexo interativo quebra.
   - **Aceitar** (escolha atual): manter `https:` em `img-src` e rely na barreira
-    humana — a tela `/abrir-anexo` (aviso em linguagem de criança + 3s + caixinha).
+    humana — a tela `/open-attachment` (aviso em linguagem de criança + 3s + caixinha).
     É a única opção que mantém o material utilizável.
 
 ### A2. Exfiltração por auto-navegação

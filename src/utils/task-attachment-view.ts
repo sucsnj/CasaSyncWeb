@@ -24,7 +24,7 @@ export function taskAttachmentView(
       url: item.file_url,
       name: item.file_name?.trim() || null,
       type: item.file_type,
-      htmlHref: `/abrir-anexo?kind=chest&id=${item.id}`,
+      htmlHref: `/open-attachment?kind=chest&id=${item.id}`,
       isMirror: true,
     }
   }
@@ -35,7 +35,7 @@ export function taskAttachmentView(
     url: task.image_url,
     name: task.attachment_name,
     type: task.attachment_type,
-    htmlHref: `/abrir-anexo?kind=task&id=${task.id}`,
+    htmlHref: `/open-attachment?kind=task&id=${task.id}`,
     isMirror: false,
   }
 }

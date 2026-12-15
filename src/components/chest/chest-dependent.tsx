@@ -147,7 +147,7 @@ export function ChestDependent({
                   // a conta — mas ele pode exibir qualquer coisa, e o aviso
                   // separa "material do tutor" de "tela falsa" na cabeça de quem
                   // é criança. Imagem/vídeo/PDF seguem diretos pela URL.
-                  htmlHref={`/abrir-anexo?kind=chest&id=${item.id}`}
+                  htmlHref={`/open-attachment?kind=chest&id=${item.id}`}
                   hideFileName
                   // Com os anexos do baú desligados o item continua listado
                   // (o acervo não some) mas o arquivo não abre — ADR-0026.

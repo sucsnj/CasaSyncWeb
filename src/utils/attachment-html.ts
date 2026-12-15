@@ -4,7 +4,7 @@ import { getHouseAttachmentSettings } from '@/utils/house-settings'
 /**
  * Anexo **HTML** das tarefas e do baú — núcleo compartilhado entre quem **serve**
  * os bytes (`/api/task-attachment/[taskId]`, `/api/chest-item/[itemId]`) e quem
- * **avisa antes de abrir** (`/abrir-anexo`).
+ * **avisa antes de abrir** (`/open-attachment`).
  *
  * Server-only: usa o cliente service-role, então nunca pode entrar num client
  * component.

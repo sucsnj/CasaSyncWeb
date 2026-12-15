@@ -727,10 +727,10 @@ export async function updateAttachmentSettings(
     if (!written.ok) return written
 
     revalidatePath('/dashboard/admin/settings')
-    // O aviso vive em `/abrir-anexo` e o bloqueio de leitura nas rotas `/api/...`
+    // O aviso vive em `/open-attachment` e o bloqueio de leitura nas rotas `/api/...`
     // do anexo. A tela é lida no request, mas invalidar mantém o mesmo
     // comportamento das demais configurações da casa.
-    revalidatePath('/abrir-anexo')
+    revalidatePath('/open-attachment')
     revalidatePath('/dashboard/dependent')
 
     return { ok: true, message: 'Configurações de anexos salvas.' }

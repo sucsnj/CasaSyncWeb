@@ -6,11 +6,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.2.2] - 2026-12-15
+
+### Corrigido
+
+- **Rota do aviso de anexo em inglês:** `src/app/abrir-anexo` renomeada para `src/app/open-attachment` (padrão de rotas em inglês do app). Todos os links, o proxy e as revalidações acompanham; a tela e os textos continuam em pt-BR.
+
 ## [1.2.1] - 2026-12-15
 
 ### Corrigido
 
-- **Anexo HTML sem exigir login:** a tela de aviso (`/abrir-anexo`) e as rotas que servem o arquivo (`/api/task-attachment`, `/api/chest-item`) não pedem mais sessão. A aba nova não compartilha a sessão do app (ex.: navegador externo do Android), e o pedido de login conflitava com a regra de nunca digitar a senha do CasaSync numa página que exibe conteúdo de terceiros. O id do anexo (UUID) é a capacidade de acesso; o conteúdo continua isolado em origem opaca com CSP sandbox.
+- **Anexo HTML sem exigir login:** a tela de aviso (`/open-attachment`) e as rotas que servem o arquivo (`/api/task-attachment`, `/api/chest-item`) não pedem mais sessão. A aba nova não compartilha a sessão do app (ex.: navegador externo do Android), e o pedido de login conflitava com a regra de nunca digitar a senha do CasaSync numa página que exibe conteúdo de terceiros. O id do anexo (UUID) é a capacidade de acesso; o conteúdo continua isolado em origem opaca com CSP sandbox.
 
 ## [1.2.0] - 2026-12-15
 

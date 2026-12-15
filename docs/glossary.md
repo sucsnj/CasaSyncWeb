@@ -105,7 +105,7 @@ em primeiro; siglas técnicas resolvidas no fim.
   `/api/chest-item/[itemId]`), porque o Supabase Storage força `text/plain` em
   `text/html`. Sai em **origem opaca** (`CSP: sandbox`), então o material não alcança
   a sessão de quem abre (ADR-0025).
-- **Aviso de anexo** (`/abrir-anexo`) — tela do app que o dependente vê antes do
+- **Aviso de anexo** (`/open-attachment`) — tela do app que o dependente vê antes do
   HTML, dizendo que o material veio de fora e que senha não se digita ali. É
   **fricção contra phishing**, não autorização — quem souber a URL crua pula.
 - **Anexos da casa** (`house_settings.attachments`) — os três toggles

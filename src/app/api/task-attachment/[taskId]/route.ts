@@ -20,7 +20,7 @@ import {
  * A resposta sai com `CSP: sandbox allow-scripts` (origem opaca: sem cookie, sem
  * acesso ao app, sem abrir aba) — o isolamento está explicado em
  * `src/utils/attachment-html.ts`, que é também onde mora a **autorização**,
- * compartilhada com a tela de aviso (`/abrir-anexo`). Aqui esta rota só busca os
+ * compartilhada com a tela de aviso (`/open-attachment`). Aqui esta rota só busca os
  * bytes e devolve.
  */
 export async function GET(

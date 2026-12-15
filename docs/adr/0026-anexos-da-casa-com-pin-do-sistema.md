@@ -59,7 +59,7 @@ Três fatos do terreno moldaram a decisão, e nenhum deles é óbvio:
    motivo novo e a outra não, uma serviria anexo onde a outra recusa.
    **Erro de leitura do `house_settings` recusa o anexo** (fail closed) — o
    caminho oposto transformaria falha transitória em janela de liberação.
-5. **`htmlWarning = false` pula a tela de aviso**: `/abrir-anexo` redireciona direto
+5. **`htmlWarning = false` pula a tela de aviso**: `/open-attachment` redireciona direto
    para a rota `/api/...`. A **barreira continua intacta** (origem opaca + CSP) —
    o que some é a tela "não digite sua senha" e a contagem de 3s. O redirect no
    servidor cobre também o link clicado antes do toggle mudar.

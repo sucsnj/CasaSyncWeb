@@ -11,7 +11,7 @@ const PUBLIC_PATHS = ['/login', '/register', '/auth']
  * e a página do anexo não deve pedir senha (ADR-0025). O id do anexo (UUID) é a
  * capacidade de acesso; o conteúdo roda em origem opaca.
  */
-const SESSIONLESS_PATHS = ['/abrir-anexo', '/api/task-attachment', '/api/chest-item']
+const SESSIONLESS_PATHS = ['/open-attachment', '/api/task-attachment', '/api/chest-item']
 
 function matchesPath(pathname: string, paths: string[]): boolean {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`))

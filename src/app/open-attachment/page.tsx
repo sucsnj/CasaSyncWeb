@@ -99,7 +99,7 @@ export default async function AbrirAnexoPage({
   // intacta** — o destino é a rota `/api/...`, que segue servindo em origem opaca
   // com a CSP; o que some é a tela de "não digite sua senha" e a contagem de 3s.
   // Isto aqui também cobre link clicado antes do toggle mudar (o card do
-  // dependente apontava para `/abrir-anexo`).
+  // dependente apontava para `/open-attachment`).
   const { htmlWarning } = await getHouseAttachmentSettings(info.houseId)
   if (!htmlWarning) redirect(info.href)
 
