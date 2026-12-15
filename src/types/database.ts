@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -275,11 +275,11 @@ export interface Database {
           image_url: string | null
           /** Limite de resgates por dia (0 = ilimitado) - ver ADR-0028. */
           daily_limit: number
-          /** Limite de resgates por mÃªs (0 = ilimitado) - ver ADR-0028. */
+          /** Limite de resgates por mês (0 = ilimitado) - ver ADR-0028. */
           monthly_limit: number
-          /** `loan` = emprÃ©stimo de pontos; null = recompensa genÃ©rica. */
+          /** `loan` = empréstimo de pontos; null = recompensa genérica. */
           type: 'loan' | null
-          /** Montante creditado na aprovaÃ§Ã£o (somente loan). */
+          /** Montante creditado na aprovação (somente loan). */
           loan_amount: number | null
           /** Parcela abatida por tarefa aprovada (somente loan). */
           loan_installment: number | null

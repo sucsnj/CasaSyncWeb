@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { APP_VERSION } from '@/lib/app-version'
 
 export function ProfileEditor({
   userId,
@@ -92,6 +93,9 @@ export function ProfileEditor({
             {pending ? 'Salvando...' : 'Salvar perfil'}
           </Button>
         </form>
+        <p className="mt-3 text-center text-[11px] text-slate-400">
+          CasaSync v{APP_VERSION}
+        </p>
       </CardContent>
     </Card>
   )

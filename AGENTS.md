@@ -50,3 +50,8 @@ Rode estritamente nesta ordem antes de entregar qualquer código:
   - Não use variantes `2xl:` do Tailwind (use `min-[1536px]:`).
 - **Git:** Commits curtos em português, apenas quando solicitado.
 - **Manutenção de Docs:** Se a tarefa alterar uma regra de negócio, fluxo de sistema ou modelo de dados, **atualize o arquivo correspondente na pasta `docs/`** (ex: `docs/business-rules.md`, `docs/architecture.md`) de forma sintética antes de concluir.
+
+## Versionamento (SemVer)
+- `package.json` é a fonte da versão (lida pelo app via `src/lib/app-version.ts`, exibida no perfil). Registre mudanças no `CHANGELOG.md` (Keep a Changelog).
+- **MINOR** (`1.x.0`) em novas funcionalidades; **PATCH** (`1.x.y`) em correções; **MAJOR** em quebras.
+- `android/app/build.gradle`: `versionName` acompanha **exatamente** a versão do `package.json`; `versionCode` só incrementa quando houver alteração nativa que exija novo APK.
