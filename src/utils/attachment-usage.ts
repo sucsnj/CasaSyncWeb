@@ -1,5 +1,6 @@
 /**
- * Peso dos anexos no storage — **server-only** (lê o bucket com service-role).
+ * Peso da casa no storage (anexos, recompensas, conquistas, perfil e afins) —
+ * **server-only** (lê o bucket com service-role).
  *
  * Este módulo é a **fonte da verdade de bytes**: o app não tem coluna
  * `file_size` em `tasks` e `chest_items.file_size` é só rótulo de UI (ver ADR-0027),
@@ -43,12 +44,23 @@ import type { createAdminClient } from '@/utils/supabase/admin'
 type AdminClient = ReturnType<typeof createAdminClient>
 
 /**
- * Pastas do bucket que contam no orçamento da casa. Só anexo: `messages/`,
- * `avatars/`, `houses/`, `rewards/`, `suggestions/` e `achievements/` têm regra
- * própria (ou nenhuma) e incluí-los tornaria o teto do "Limite de anexos"
- * imprevisível para quem lê.
+ * Pastas do bucket com escopo DIRETO de casa (`<pasta>/<houseId>/...`): tudo
+ * que a casa possui em storage, não só anexos de tarefa/baú.
  */
-export const ATTACHMENT_BUDGET_FOLDERS = ['tasks', 'chest'] as const
+export const HOUSE_STORAGE_FOLDERS = [
+  'tasks',
+  'chest',
+  'rewards',
+  'suggestions',
+  'achievements',
+  'houses',
+] as const
+
+/**
+ * Pastas do bucket com escopo de MEMBRO (`<pasta>/<profileId>/...`): avatar de
+ * perfil e imagem de mensagem rápida de cada membro da casa.
+ */
+export const MEMBER_STORAGE_FOLDERS = ['avatars', 'messages'] as const
 
 /** A Storage API devolve no máximo 1000 itens por página. */
 const LIST_PAGE = 1000
@@ -155,31 +167,48 @@ export function newAttachmentPath(
 }
 
 /**
- * Quanto a casa **consome** em anexo, em bytes (`tasks/` + `chest/`).
+ * Quanto a casa **ocupa** no storage, em bytes: pastas da casa
+ * (`tasks`, `chest`, `rewards`, `suggestions`, `achievements`, `houses`) +
+ * pastas dos membros (`avatars`, `messages`). Um membro em duas casas conta nas
+ * duas — é a leitura conservadora do espaço atribuído à casa.
  *
  * Usado na tela (para o "N de M") e dentro de `checkAttachmentBudget`. Lê
  * qualquer erro para o chamador decidir — quem chama no servidor libera o teto
  * (fail open) e quem chama para exibir devolve 0.
  */
-export async function houseAttachmentBytes(
+export async function houseStorageBytes(
   admin: AdminClient,
   houseId: string
 ): Promise<number> {
-  const folders = await Promise.all(
-    ATTACHMENT_BUDGET_FOLDERS.map((folder) => folderBytes(admin, `${folder}/${houseId}`))
+  const { data: members } = await admin
+    .from('house_members')
+    .select('profile_id')
+    .eq('house_id', houseId)
+  const memberIds = Array.from(new Set((members ?? []).map((m) => m.profile_id)))
+
+  const folderPaths = [
+    ...HOUSE_STORAGE_FOLDERS.map((folder) => `${folder}/${houseId}`),
+    ...memberIds.flatMap((id) =>
+      MEMBER_STORAGE_FOLDERS.map((folder) => `${folder}/${id}`)
+    ),
+  ]
+
+  // Em paralelo: o custo é a latência de uma rodada de listagens, não N rodadas.
+  const sizes = await Promise.all(
+    folderPaths.map((path) => folderBytes(admin, path))
   )
-  return folders.reduce((sum, bytes) => sum + bytes, 0)
+  return sizes.reduce((total, bytes) => total + bytes, 0)
 }
 
-/** Igual a {@link houseAttachmentBytes}, mas nunca lança (devolve 0 em falha). */
-export async function safeHouseAttachmentBytes(
+/** Igual a {@link houseStorageBytes}, mas nunca lança (devolve 0 em falha). */
+export async function safeHouseStorageBytes(
   admin: AdminClient,
   houseId: string
 ): Promise<number> {
   try {
-    return await houseAttachmentBytes(admin, houseId)
+    return await houseStorageBytes(admin, houseId)
   } catch (error) {
-    console.error('[attachments] Falha ao somar o peso dos anexos da casa:', error)
+    console.error('[attachments] Falha ao somar o peso dos arquivos da casa:', error)
     return 0
   }
 }
@@ -234,7 +263,7 @@ export async function checkAttachmentBudget(
 ): Promise<string | null> {
   if (maxMb <= 0) return null
 
-  const usedBytes = await safeHouseAttachmentBytes(admin, houseId)
+  const usedBytes = await safeHouseStorageBytes(admin, houseId)
   return attachmentBudgetError(
     usedBytes,
     maxMb,

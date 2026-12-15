@@ -5,7 +5,7 @@ import {
   getHouseAttachmentBudgetSettings,
   getHouseAttachmentSettings,
 } from '@/utils/house-settings'
-import { houseAttachmentBytes } from '@/utils/attachment-usage'
+import { houseStorageBytes } from '@/utils/attachment-usage'
 import { assertHouseAccess } from '@/utils/tenant-scope'
 import type { ChestItemView } from '@/components/chest/chest-types'
 
@@ -43,7 +43,7 @@ export async function listChest(houseId: string): Promise<ChestBundle> {
           .order('created_at', { ascending: false }),
         getHouseAttachmentBudgetSettings(houseId),
         getHouseAttachmentSettings(houseId),
-        houseAttachmentBytes(admin, houseId).catch(() => 0),
+        houseStorageBytes(admin, houseId).catch(() => 0),
       ])
 
     if (itemsError) throw new Error('READ_FAILED')

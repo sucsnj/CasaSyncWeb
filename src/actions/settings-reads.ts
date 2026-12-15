@@ -20,7 +20,7 @@ import {
   getHouseTextLimitsSettings,
   getHouseComunicadoConfirmationSettings,
 } from '@/utils/house-settings'
-import { houseAttachmentBytes } from '@/utils/attachment-usage'
+import { houseStorageBytes } from '@/utils/attachment-usage'
 import { formatZonedOffset, houseTimezoneOptions } from '@/utils/timezone'
 import type {
   AttachmentSettings,
@@ -103,7 +103,7 @@ export async function getSettingsBundle(): Promise<SettingsBundle> {
     getHouseTimezoneSettings(houseId),
     getHouseTextLimitsSettings(houseId),
     getHouseAttachmentSettings(houseId),
-    houseAttachmentBytes(admin, houseId).catch(() => 0),
+    houseStorageBytes(admin, houseId).catch(() => 0),
     getHouseComunicadoConfirmationSettings(houseId),
   ])
 

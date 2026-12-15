@@ -191,3 +191,13 @@ quando a tarefa remove o anexo.
 - Nada disto é fronteira de segurança: é **disponibilidade** de storage. O que
   protege sessão/permissão continua sendo a regra de anexo (pasta + tipo fechado
   + nome) e a origem opaca do HTML (ADR-0025).
+
+## Atualização (2026-12-15)
+
+O peso da casa deixou de medir só anexos: `houseStorageBytes` soma **todas as
+mídias da casa** — pastas da casa (`tasks`, `chest`, `rewards`, `suggestions`,
+`achievements`, `houses`) e dos membros (`avatars`, `messages`) — em
+`HOUSE_STORAGE_FOLDERS`/`MEMBER_STORAGE_FOLDERS` (`src/utils/attachment-usage.ts`).
+Um membro em duas casas conta nas duas. A barreira de escrita continua restrita
+aos anexos (o upload de avatar/recompensa não consulta o orçamento); o teto
+apenas reflete o espaço real ocupado pela casa.

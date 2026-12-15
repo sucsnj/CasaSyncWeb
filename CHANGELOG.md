@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.2.0] - 2026-12-15
+
+### Alterado
+
+- **Armazenamento da casa:** o peso contabilizado no orçamento de storage agora inclui todas as mídias da casa — recompensas, sugestões, conquistas, foto da casa, avatares e mensagens rápidas dos membros — e não só anexos de tarefa/baú. A tela de Configurações mostra o total real ocupado pela casa, e o card passou a se chamar "Armazenamento da casa".
+
 ## [1.1.0] - 2026-12-15
 
 ### Adicionado

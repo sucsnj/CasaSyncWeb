@@ -80,8 +80,9 @@ type SettingsAdminProps = {
   taskRules: TaskRulesSettings
   attachmentBudgetProp: AttachmentBudgetSettings
   /**
-   * Peso já usado pela casa em anexos, em bytes — medido no servidor a partir dos
-   * objetos do storage (ADR-0027). A tela só aplica o predicado compartilhado.
+   * Peso já usado pela casa no storage (anexos, recompensas, conquistas,
+   * perfil etc.), em bytes — medido no servidor a partir dos objetos do
+   * storage (ADR-0027). A tela só aplica o predicado compartilhado.
    */
   attachmentUsageBytes: number
   houseTimezone: HouseTimezoneSettings
@@ -1661,17 +1662,18 @@ export function SettingsAdmin({
                 <Package className="size-5" />
               </span>
             </CardAction>
-            <CardTitle>Limite de anexos</CardTitle>
+            <CardTitle>Armazenamento da casa</CardTitle>
             <CardDescription>
-              Teto de espaço que a casa pode ocupar com anexos de tarefa e do baú.
-              Existe para o storage não estourar: o bucket é de 1 GB e compartilhado
-              entre todas as casas. Zero desliga o limite.
+              Teto de espaço que a casa pode ocupar no storage: anexos de tarefa e
+              do baú, recompensas, conquistas, perfil dos membros, foto da casa e
+              mensagens. Existe para o storage não estourar: o bucket é de 1 GB e
+              compartilhado entre todas as casas. Zero desliga o limite.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
-                label="Anexos da casa"
+                label="Armazenamento da casa"
                 value={attachmentBudget.maxMb}
                 onChange={(maxMb) =>
                   setAttachmentBudget((prev) => ({ ...prev, maxMb }))
@@ -1680,7 +1682,7 @@ export function SettingsAdmin({
                 max={ATTACHMENT_BUDGET_MAX_MB}
                 step={1}
                 suffix="MB por casa"
-                hint={`0 = sem limite. Cada anexo tem teto de ${TASK_ATTACHMENT_MAX_MB} MB, então 100 MB ≈ ${Math.floor(100 / TASK_ATTACHMENT_MAX_MB)} anexos cheios. Conta tarefa e baú; não conta foto de perfil, recompensa, mensagem rápida nem imagem de conquista.`}
+                hint={`0 = sem limite. Cada anexo tem teto de ${TASK_ATTACHMENT_MAX_MB} MB, então 100 MB ≈ ${Math.floor(100 / TASK_ATTACHMENT_MAX_MB)} anexos cheios. Conta todos os arquivos da casa: tarefas, baú, recompensas, sugestões, conquistas, foto da casa, avatares e mensagens rápidas.`}
               />
               {/* "N de M" com tom de aviso: os bytes vêm do render do servidor
                   (storage), então não há query no client — e o tom sai do mesmo
@@ -1702,15 +1704,15 @@ export function SettingsAdmin({
                     {attachmentBudget.maxMb > 0
                       ? ` de ${formatMb(attachmentBudget.maxMb)}`
                       : ''}{' '}
-                    em anexos nesta casa
+                    em arquivos nesta casa
                   </span>
                   <span className="block text-xs">
                     {budget.reached
-                      ? 'O limite foi atingido — exclua algum anexo ou aumente o limite acima.'
+                      ? 'O limite foi atingido — exclua algum arquivo ou aumente o limite acima.'
                       : budget.near
                         ? `Perto do limite. Sobram ${formatAttachmentSize(budget.freeBytes)}.`
                         : attachmentBudget.maxMb > 0
-                          ? `Medido no storage: tarefa + baú. Cada anexo tem teto de ${TASK_ATTACHMENT_MAX_MB} MB.`
+                          ? `Medido no storage: todos os arquivos da casa. Cada anexo tem teto de ${TASK_ATTACHMENT_MAX_MB} MB.`
                           : 'Sem limite configurado.'}
                   </span>
                 </p>
