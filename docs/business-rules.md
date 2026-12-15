@@ -4,7 +4,7 @@
 - **Ciclo:** Dependente conclui (`COMPLETED`) → ADMIN aprova (credita pontos) ou desaprova (`PENDING`).
 - **Atraso / Penalidade (`NOT_DELIVERED`):** ADMIN marca tarefa atrasada; debita pontos imediatamente do dependente (saldo pode ficar negativo). Reabrir via adiamento/edição zera os pontos da tarefa (`points = 0`) sem devolver os pontos debitados.
 - **Em Espera (`ON_HOLD`):** Pausa tarefas (`PENDING/IN_PROGRESS/NOT_DELIVERED`). Esconde da lista do dependente e descarta adiamentos pendentes. O decaimento fica **pausado** (valor corrente congelado na entrada) e a **data limite continua editável** durante a espera. Reativação volta para `PENDING`: preserva o prazo se estiver futuro/válido (editado na espera), senão usa `now + defaultDueDays`; o relógio do decaimento reinicia.
-- **Restauração (`APPROVED → PENDING`):** `restoreTask` reinicia o ciclo com novo prazo sem alterar pontos já creditados.
+- **Restauração (`APPROVED → PENDING`):** `restoreTask` reinicia o ciclo com o decaimento pausado (relógio reiniciado): preserva o prazo definido no restauro se futuro/válido (senão o prazo atual se ainda futuro, ou `now + defaultDueDays`) e mantém os pontos válidos (do formulário ou atuais).
 - **Decaimento de Pontos (`task-decay.ts`):** Perde pontos a cada janela (`periodHours`) a partir de `decay_started_at`. Ponto de piso = 0. Aceitar adiamento reseta o relógio e fixa o valor corrente como nova base.
 
 ## 2. Recompensas & Resgates

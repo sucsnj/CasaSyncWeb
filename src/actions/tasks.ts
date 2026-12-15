@@ -1425,11 +1425,14 @@ export async function setTaskOnHold(
 
 /**
  * ADMIN restaura uma tarefa aprovada para reaproveitá-la sem criar uma nova:
- * os pontos já creditados NÃO são alterados, os demais dados são mantidos e o
- * prazo reinicia (agora + 1 dia). A tarefa volta para PENDING.
+ * a tarefa volta para PENDING com o decaimento pausado (relógio reinicia no
+ * restauro). O prazo definido no restauro é preservado se for futuro/válido
+ * (senão mantém o prazo atual se ainda for futuro, ou calcula agora + padrão),
+ * e os pontos válidos (formulário ou atuais) são mantidos.
  */
 export async function restoreTask(
-  taskId: string
+  taskId: string,
+  patch?: { due_date?: string | null; points?: number }
 ): Promise<ActionResult<{ task: Task }>> {
   const activeHouse = await getActiveAdminHouse()
   if (!activeHouse) return { ok: false, error: 'Selecione uma casa primeiro.' }
@@ -1440,7 +1443,7 @@ export async function restoreTask(
 
   const { data: task } = await admin
     .from('tasks')
-    .select('house_id, status, title, assigned_to')
+    .select('house_id, status, title, assigned_to, due_date, points')
     .eq('id', taskId)
     .maybeSingle()
 
@@ -1459,23 +1462,40 @@ export async function restoreTask(
   )
   if (limitError) return { ok: false, error: limitError }
 
-  // Prazo padrão de restauro derivado das settings da casa (agora + N dias).
+  // Prazo: o definido no restauro (formulário) vence se futuro/válido; depois o
+  // prazo atual se ainda for futuro; senão agora + padrão da casa.
   const slaSettings = await getHouseTaskSlaSettings(activeHouse.id)
-  const nextDue = new Date(
-    Date.now() + slaSettings.defaultDueDays * 24 * 60 * 60 * 1000
-  ).toISOString()
+  let dueCandidate = task.due_date
+  if (patch && 'due_date' in patch) {
+    const normalized = normalizeDueDate(patch.due_date ?? null)
+    if (!normalized.ok) return normalized
+    dueCandidate = normalized.dueDate
+  }
+  const { dueDate: nextDue, preserved } = getReactivationDueDate(
+    dueCandidate,
+    slaSettings.defaultDueDays
+  )
+
+  // Pontos: usa o do formulário quando válido; senão mantém o atual se válido.
+  const rules = await getHouseTaskRulesSettings(activeHouse.id)
+  const pointsCandidate = patch?.points ?? task.points
+  const nextPoints =
+    Number.isInteger(pointsCandidate) && pointsCandidate >= 0 ? pointsCandidate : 0
+  const pointsCapError = checkPointsCap(nextPoints, rules.maxPointsPerTask)
+  if (pointsCapError) return { ok: false, error: pointsCapError }
 
   const { data: restored, error } = await admin
     .from('tasks')
     .update({
       status: 'PENDING',
       due_date: nextDue,
+      points: nextPoints,
       completed_by: null,
       completed_at: null,
       extension_requested: false,
       extension_reason: null,
-      // O relógio do decaimento reinicia no restauro: a tarefa reaberta nasce
-      // com os pontos cheios (base), como um novo ciclo.
+      // O relógio do decaimento reinicia no restauro (fica pausado até a
+      // tarefa voltar a estar pendente).
       decay_started_at: new Date().toISOString(),
     })
     .eq('id', taskId)
@@ -1494,7 +1514,9 @@ export async function restoreTask(
       actorId: auth.adminId,
       type: 'TASK_RESTORED',
       title: 'Tarefa reaberta',
-      body: `"${task.title}" foi restaurada com novo prazo.`,
+      body: preserved
+        ? `"${task.title}" foi restaurada mantendo o prazo definido pelo tutor.`
+        : `"${task.title}" foi restaurada com novo prazo.`,
       link: '/tasks',
     })
   }
@@ -1504,7 +1526,9 @@ export async function restoreTask(
   return {
     ok: true,
     data: { task: restored },
-    message: `Tarefa restaurada: prazo reiniciado para +${slaSettings.defaultDueDays} dia(s).`,
+    message: preserved
+      ? 'Tarefa restaurada: prazo mantido.'
+      : `Tarefa restaurada: prazo reiniciado para +${slaSettings.defaultDueDays} dia(s).`,
   }
 }
 

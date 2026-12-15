@@ -361,11 +361,19 @@ export function TasksAdmin({
 
     setFormError(null)
 
-    // Reutilização de uma tarefa aprovada: reativa preservando os dados e
-    // reiniciando o prazo (+1 dia) — equivalente ao restoreTask dos cards.
+    // Reutilização de uma tarefa aprovada: reativa preservando os dados. O
+    // prazo e os pontos definidos no formulário são mantidos se válidos
+    // (futuro/>= 0); senão o servidor aplica o prazo padrão e os pontos atuais.
     if (reuseTask?.status === 'APPROVED') {
       startTransition(async () => {
-        const result = await restoreTask(reuseTask.id)
+        const dueIso = datetimeLocalToIso(dueDate)
+        const parsedPoints = Number(points)
+        const result = await restoreTask(reuseTask.id, {
+          ...(dueDate && dueIso ? { due_date: dueIso } : {}),
+          ...(Number.isInteger(parsedPoints) && parsedPoints >= 0
+            ? { points: parsedPoints }
+            : {}),
+        })
         if (!result.ok) {
           setFormError(result.error)
           toast.error(result.error)
@@ -552,16 +560,21 @@ export function TasksAdmin({
   }
 
   function handleRestore(task: Task) {
-    // APPROVED → PENDING com prazo reiniciado (prazo padrão da casa). Os pontos
-    // já creditados são mantidos e a tarefa reaparece para o dependente.
+    // APPROVED → PENDING com o decaimento pausado (relógio reiniciado no
+    // restauro). O prazo atual é mantido se ainda for futuro; senão, prazo
+    // padrão da casa. Os pontos válidos são mantidos.
     void runTaskTransition(
       task,
       () => ({
         ...task,
         status: 'PENDING',
-        due_date: new Date(
-          Date.now() + defaultDueDays * 24 * 60 * 60 * 1000
-        ).toISOString(),
+        due_date:
+          task.due_date && new Date(task.due_date).getTime() > Date.now()
+            ? task.due_date
+            : new Date(
+              Date.now() + defaultDueDays * 24 * 60 * 60 * 1000
+            ).toISOString(),
+        decay_started_at: new Date().toISOString(),
         completed_by: null,
         completed_at: null,
         extension_requested: false,

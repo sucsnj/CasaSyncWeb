@@ -6,6 +6,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.1.0] - 2026-12-15
+
+### Adicionado
+
+- **Tarefa em espera editável:** a data limite pode ser alterada enquanto a tarefa está em espera; o decaimento fica pausado (valor congelado na entrada) e a reativação preserva o prazo se ele for futuro/válido (senão calcula `agora + padrão da casa`) com o relógio do decaimento reiniciado.
+- **Restauro preservando dados:** ao restaurar uma tarefa aprovada, o prazo definido no restauro (ou o atual, se futuro) é mantido em vez de sempre ser sobrescrito, e os pontos válidos (do formulário ou atuais) são preservados; o decaimento reinicia pausado.
+
+### Corrigido
+
+- Formulário de reutilização de tarefa aprovada ignorava prazo e pontos editados no restauro.
+
 ## [1.0.0] - 2026-12-15
 
 Primeira versão consolidada do CasaSync: o app web (Next.js) e o app Android (Capacitor) chegam à paridade de funcionalidades com o estado atual do repositório. O repositório não tinha versões publicadas antes (o `package.json` marcava `0.1.0` de desenvolvimento e o Android um placeholder `1.0`), então **1.0.0** é o marco honesto do primeiro release estável; adotar `1.3.0` implicaria duas versões menores anteriores que nunca existiram.
