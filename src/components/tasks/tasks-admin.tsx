@@ -29,6 +29,7 @@ import { usePersistedSort } from '@/hooks/use-persisted-sort'
 import { SortSelect } from '@/components/ui/sort-select'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
 import { QueryError } from '@/components/session/query-error'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import { sortBy } from '@/utils/sort'
 import { useKeyAction } from '@/hooks/use-key-action'
 import { useExpandedIds } from '@/hooks/use-expanded-ids'
@@ -106,7 +107,14 @@ export function TasksAdmin({
 }) {
   // Fonte da verdade: o query cache (persistido em IndexedDB). Realtime
   // patcha direto no cache — sem piscar a tela.
-  const { data, isPending: bundlePending, refetch } = useTasksBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useTasksBundle(houseId)
   const tasks = data?.tasks ?? EMPTY_TASKS
   const chestItemsMap = data?.chestItems ?? EMPTY_CHEST_MAP
   const assignees = data?.assignees ?? EMPTY_ASSIGNEES
@@ -773,8 +781,14 @@ export function TasksAdmin({
     })()
   }
 
-  // 1ª visita sem cache: skeleton; com cache (IndexedDB) renderiza instantâneo.
-  if (bundlePending && !data) return <PageSkeleton cards={3} />
+  // Cache persistido de outra sessão fica segurado até a revalidação chegar
+  // (evita a "piscada" de dado antigo ao abrir o app); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={3} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   return (

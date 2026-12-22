@@ -26,6 +26,7 @@ import { qk } from '@/lib/query/keys'
 import type { AchievementsBundle } from '@/actions/achievements-reads'
 import { AchievementIcon } from './achievement-icon'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import { QueryError } from '@/components/session/query-error'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -54,8 +55,14 @@ export function AchievementsDependent({
 }) {
   const queryClient = useQueryClient()
   const invalidateAchievements = useInvalidateAchievements()
-  const { data, isPending: bundlePending, refetch } =
-    useAchievementsDependentBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useAchievementsDependentBundle(houseId)
   const views = data?.views ?? EMPTY_VIEWS
   const [claimingId, setClaimingId] = useState<string | null>(null)
   const [sort, setSort] = usePersistedSort('sort:achievements-dependent', 'title:asc')
@@ -154,8 +161,14 @@ export function AchievementsDependent({
     }
   }
 
-  // 1ª visita sem cache: skeleton; com cache (IndexedDB) renderiza na hora.
-  if (bundlePending && !data) return <PageSkeleton cards={2} cols={2} />
+  // Cache persistido de outra sessão fica segurado até a revalidação chegar
+  // (evita a "piscada" de dado antigo ao abrir o app); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={2} cols={2} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   if (views.length === 0) {

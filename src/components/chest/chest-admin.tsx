@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Modal } from '@/components/ui/modal'
 import { usePostgresChanges } from '@/hooks/use-postgres-changes'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import { QueryError } from '@/components/session/query-error'
 import { cn } from '@/lib/utils'
 import { SortSelect } from '@/components/ui/sort-select'
@@ -71,8 +72,14 @@ export function ChestAdmin({
   houseName: string
 }) {
   const invalidateChest = useInvalidateChest()
-  const { data, isPending: bundlePending, refetch } =
-    useChestAdminBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useChestAdminBundle(houseId)
   const items = data?.items ?? EMPTY_ITEMS
   const maxMb = data?.maxMb ?? 0
   const usageBytes = data?.usageBytes ?? 0
@@ -246,8 +253,14 @@ export function ChestAdmin({
     }
   }
 
-  // 1ª visita sem cache: skeleton; com cache (IndexedDB) renderiza na hora.
-  if (bundlePending && !data) return <PageSkeleton cards={3} />
+  // Cache persistido de outra sessão fica segurado até a revalidação chegar
+  // (evita a "piscada" de dado antigo ao abrir o app); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={3} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   return (

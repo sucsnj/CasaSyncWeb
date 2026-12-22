@@ -10,6 +10,7 @@ import { usePersistedSort } from '@/hooks/use-persisted-sort'
 import { SortSelect } from '@/components/ui/sort-select'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
 import { QueryError } from '@/components/session/query-error'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import { sortBy } from '@/utils/sort'
 import { useExpandedIds } from '@/hooks/use-expanded-ids'
 import {
@@ -55,7 +56,14 @@ export function TasksDependent({
 }: {
   houseId: string
 }) {
-  const { data, isPending: bundlePending, refetch } = useTasksBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useTasksBundle(houseId)
   const tasks = data?.tasks ?? EMPTY_TASKS
   const chestItemsMap = data?.chestItems ?? EMPTY_CHEST_MAP
   const creatorNames = data?.creatorNames ?? EMPTY_NAMES
@@ -209,9 +217,15 @@ export function TasksDependent({
     )
   }, [tasks, sortDone])
 
-  // 1ª visita sem cache: skeleton completo; com cache (IndexedDB) renderiza na
-  // hora — o refetch fica em background. Erro sem cache: card com retry.
-  if (bundlePending && !data) return <PageSkeleton cards={3} />
+  // 1ª visita sem cache: skeleton completo. Erro sem cache: card com retry.
+  // Cache persistido de outra sessão fica segurado até a revalidação chegar
+  // (evita a "piscada" de dado antigo ao abrir o app); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={3} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   return (

@@ -16,6 +16,7 @@ import {
   useInvalidateChest,
 } from '@/hooks/queries/use-chest'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import { QueryError } from '@/components/session/query-error'
 import type { ChestItemView } from './chest-types'
 import { CountBadge } from '@/components/ui/count-badge'
@@ -42,8 +43,14 @@ export function ChestDependent({
   houseId: string
 }) {
   const invalidateChest = useInvalidateChest()
-  const { data, isPending: bundlePending, refetch } =
-    useChestDependentBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useChestDependentBundle(houseId)
   const items = data?.items ?? EMPTY_ITEMS
   const attachmentsAllowed = data?.attachmentsAllowed ?? true
   const [search, setSearch] = useState('')
@@ -79,8 +86,14 @@ export function ChestDependent({
     return sortBy(filtered, getter, direction === 'desc' ? 'desc' : 'asc')
   }, [filtered, sort])
 
-  // 1ª visita sem cache: skeleton; com cache (IndexedDB) renderiza na hora.
-  if (bundlePending && !data) return <PageSkeleton cards={3} />
+  // Cache persistido de outra sessão fica segurado até a revalidação chegar
+  // (evita a "piscada" de dado antigo ao abrir o app); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={3} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   return (

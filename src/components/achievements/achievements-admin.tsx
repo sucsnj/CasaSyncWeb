@@ -39,6 +39,7 @@ import { ImageUpload } from '@/components/ui/image-upload'
 import { Label } from '@/components/ui/label'
 import { Modal } from '@/components/ui/modal'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import { QueryError } from '@/components/session/query-error'
 import { usePostgresChanges } from '@/hooks/use-postgres-changes'
 import { useQueryClient } from '@tanstack/react-query'
@@ -103,8 +104,14 @@ export function AchievementsAdmin({
 }: {
   houseId: string
 }) {
-  const { data, isPending: bundlePending, refetch } =
-    useAchievementsAdminBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useAchievementsAdminBundle(houseId)
   const achievements = data?.achievements ?? EMPTY_ACHIEVEMENTS
   const progress = data?.progress ?? EMPTY_PROGRESS
   const dependents = data?.dependents ?? EMPTY_DEPENDENTS
@@ -457,8 +464,14 @@ export function AchievementsAdmin({
     }
   }
 
-  // 1ª visita sem cache: skeleton; com cache (IndexedDB) renderiza na hora.
-  if (bundlePending && !data) return <PageSkeleton cards={3} />
+  // Cache persistido de outra sessão fica segurado até a revalidação chegar
+  // (evita a "piscada" de dado antigo ao abrir o app); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={3} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   return (

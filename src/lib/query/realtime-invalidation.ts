@@ -139,10 +139,11 @@ export function createInvalidationScheduler(
     }
 
     lastRunAt.set(id, now)
-    void queryClient.invalidateQueries({
-      queryKey: entry.key,
-      refetchType: 'all',
-    })
+    void queryClient.invalidateQueries(
+      { queryKey: entry.key, refetchType: 'all' },
+      // Não cancela um fetch em andamento (evita refazer trabalho à toa).
+      { cancelRefetch: false }
+    )
   }
 
   return {

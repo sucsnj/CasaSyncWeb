@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.3.1] - 2026-12-15
+
+### Corrigido
+
+- **"Piscada" de cache antigo ao abrir o app:** dados restaurados do IndexedDB de uma sessão anterior ficavam visíveis por alguns segundos antes da revalidação. Agora um gate (`shouldHoldRestoredData`) mantém o skeleton até a primeira resposta chegar (offline continua mostrando o cache), e o bridge do shell revalida todo o escopo ao montar e ao reconectar. Também evita cancelar fetches em andamento na invalidação.
+
 ## [1.3.0] - 2026-12-15
 
 ### Adicionado

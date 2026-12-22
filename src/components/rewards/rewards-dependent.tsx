@@ -16,6 +16,7 @@ import {
 import { useAppSession } from '@/components/session/app-session'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
 import { QueryError } from '@/components/session/query-error'
+import { shouldHoldRestoredData } from '@/lib/query/restored-data'
 import type { Tables } from '@/types/database'
 import { ImageUpload } from '@/components/ui/image-upload'
 import { Button } from '@/components/ui/button'
@@ -77,8 +78,14 @@ export function RewardsDependent({
   houseId: string
 }) {
   const { userId: myId } = useAppSession()
-  const { data, isPending: bundlePending, refetch } =
-    useRewardsDependentBundle(houseId)
+  const {
+    data,
+    isPending: bundlePending,
+    refetch,
+    dataUpdatedAt,
+    isFetching,
+    isPaused,
+  } = useRewardsDependentBundle(houseId)
   const rewards = data?.rewards ?? EMPTY_REWARDS
   const redemptions = data?.redemptions ?? EMPTY_REDEMPTIONS
   const suggestions = data?.suggestions ?? EMPTY_SUGGESTIONS
@@ -316,8 +323,14 @@ export function RewardsDependent({
     [myRedemptions]
   )
 
-  // 1ª visita sem cache: skeleton; com cache (IndexedDB) renderiza na hora.
-  if (bundlePending && !data) return <PageSkeleton cards={3} />
+  // 1ª visita sem cache: skeleton. Com cache persistido de OUTRA sessão, segura
+  // até a revalidação chegar (evita a "piscada"); offline mostra o cache.
+  if (
+    (bundlePending && !data) ||
+    shouldHoldRestoredData({ dataUpdatedAt, isFetching, isPaused })
+  ) {
+    return <PageSkeleton cards={3} />
+  }
   if (!data) return <QueryError onRetry={() => void refetch()} />
 
   return (

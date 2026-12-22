@@ -74,10 +74,10 @@ describe('createInvalidationScheduler', () => {
 
     vi.advanceTimersByTime(1)
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(spy).toHaveBeenCalledWith({
-      queryKey: qk.tasks('h1'),
-      refetchType: 'all',
-    })
+    expect(spy).toHaveBeenCalledWith(
+      { queryKey: qk.tasks('h1'), refetchType: 'all' },
+      { cancelRefetch: false }
+    )
     scheduler.dispose()
   })
 

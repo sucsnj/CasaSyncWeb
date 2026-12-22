@@ -15,9 +15,6 @@ import {
 } from '@/hooks/queries/use-rewards'
 import type { Tables } from '@/types/database'
 
-/** `staleTime` default do query client: no flush inicial só refaz o que venceu. */
-const FRESH_WINDOW_MS = 60_000
-
 /**
  * Assinaturas Realtime no nível do SHELL (sempre montadas), uma por tabela
  * relevante ao cache da casa. Cada evento agenda a invalidação das query keys
@@ -49,17 +46,19 @@ export function HouseRealtimeBridge({
     return () => scheduler.dispose()
   }, [scheduler])
 
-  // Flush inicial + ao voltar a conexão: refaz em background o que já venceu,
-  // cobrindo mudanças ocorridas com o app fechado ou o socket caído.
+  // Flush inicial + ao voltar a conexão: revalida em background TODAS as chaves
+  // do escopo (sem janela de frescor). Ao abrir o app, um cache gravado há
+  // poucos segundos ainda pode estar atrasado em relação ao servidor, e é
+  // justamente essa revalidação que o gate de renderização espera.
   useEffect(() => {
-    const flushStale = () => {
+    const flush = () => {
       for (const key of scopeTargets(scopeRef.current)) {
-        scheduler.schedule(key, { skipIfFreshMs: FRESH_WINDOW_MS })
+        scheduler.schedule(key)
       }
     }
-    flushStale()
-    window.addEventListener('online', flushStale)
-    return () => window.removeEventListener('online', flushStale)
+    flush()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
   }, [scheduler, houseId, userId])
 
   const schedule = (table: string) => {
