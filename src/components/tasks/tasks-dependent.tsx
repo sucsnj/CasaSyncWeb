@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react'
 import { CalendarClock, CircleCheck, ChevronDown, Clock3, ListTodo, Sparkles, UserRound } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { completeTask, requestTaskExtension } from '@/actions/tasks'
-import { usePostgresChanges } from '@/hooks/use-postgres-changes'
 import { useOptimisticAction } from '@/hooks/use-optimistic-action'
 import { usePersistedSort } from '@/hooks/use-persisted-sort'
 import { SortSelect } from '@/components/ui/sort-select'
@@ -17,7 +16,6 @@ import {
   useTasksBundle,
   useInvalidateTasks,
   upsertTaskInBundle,
-  deleteTaskFromBundle,
 } from '@/hooks/queries/use-tasks'
 import type { ChestItemView } from '@/components/chest/chest-types'
 import { getTaskSlaStatus } from '@/utils/task-sla'
@@ -81,26 +79,11 @@ export function TasksDependent({
     storageKey: `casasync:expanded:tasks-dependent:${houseId}`,
   })
   // Pending/otimista por item compartilhado com ADMIN e recompensas.
-  const { isPending, markServer, runOptimistic } =
-    useOptimisticAction()
+  const { isPending, runOptimistic } = useOptimisticAction()
   // O pedido de adiamento sai de um Modal de instância única (não de um card
   // repetido), então um flag próprio é mais simples que o Set — e não sofre com
   // o `setExtendingTask(null)` do sucesso, que desmonta o botão.
   const [sendingExtension, setSendingExtension] = useState(false)
-
-  // A fonte da verdade agora é o query cache (inicializado pela RSC e
-  // persistido em IndexedDB). Realtime patcha direto no cache: chega evento →
-  // card muda de seção sem refresh nem piscar.
-  usePostgresChanges<Task>({
-    table: 'tasks',
-    filter: `house_id=eq.${houseId}`,
-    onUpsert: (task) => {
-      // Chegou linha REAL do servidor → sai do registro de otimistas.
-      markServer(task.id)
-      upsertTaskInBundle(queryClient, houseId, task)
-    },
-    onDelete: (taskId) => deleteTaskFromBundle(queryClient, houseId, taskId),
-  })
 
   function handleComplete(task: Task) {
     setError(null)
