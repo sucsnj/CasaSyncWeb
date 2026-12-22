@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/client'
 import { AppSessionProvider, type AppSession } from '@/components/session/app-session'
 import { AlertQueueOverlay } from '@/components/alerts/alert-queue-overlay'
 import { DashboardNav } from '@/components/dashboard/dashboard-nav'
+import { HouseRealtimeBridge } from '@/components/dashboard/house-realtime-bridge'
 import {
   ADMIN_NAV_ITEMS,
   DEPENDENT_NAV_ITEMS,
@@ -127,6 +128,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <AppSessionProvider session={appSession}>
+      {appSession.houseId ? (
+        <HouseRealtimeBridge
+          houseId={appSession.houseId}
+          userId={appSession.userId}
+        />
+      ) : null}
       <DashboardNav
         items={isAdmin ? ADMIN_NAV_ITEMS : DEPENDENT_NAV_ITEMS}
         userName={shell.profile.full_name}

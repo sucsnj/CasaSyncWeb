@@ -22,6 +22,7 @@
 
 ## Realtime & Fuso Horário
 - **Realtime:** Hook `use-postgres-changes.ts` (o antigo `use-profile-points.ts` foi removido). Exige `getSession()` + `realtime.setAuth(access_token)` **antes** de assinar (evita falha silenciosa de RLS). Desde a Fase 2, o Realtime **invalida as chaves do query cache** (`@tanstack/react-query` + IndexedDB via `idb-keyval`, persistência em `src/lib/query/persist.ts`, chaves namespaced em `src/lib/query/keys.ts`) ou patcha o cache direto — o `router.refresh()` só permanece em casos pontuais (ex.: dashboard RSC).
+- **Bridge no shell (`house-realtime-bridge.tsx`):** as assinaturas de dados vivem também no `AppShell` (sempre montado) e, via `realtime-invalidation.ts`, invalidam as chaves com `refetchType: 'all'` + debounce/cooldown — query inativa (rota fora da tela) é refeita em background, então voltar para a rota não mostra cache antigo. Ao montar e ao reconectar (`online`), refaz em background o que já venceu (`skipIfFreshMs`). As assinaturas das telas seguem por dupla segurança até a remoção futura (ver `PROJECT_STATUS.md`).
 - **Datas & Fuso:** Prazos aceitam apenas strings ISO com fuso (`normalizeDueDate`). O cliente usa `datetimeLocalToIso`. Exibição sempre via `FormattedDateTime` para evitar hydration mismatch entre SSR e browser.
 
 ## Capacitor & Push Nativo

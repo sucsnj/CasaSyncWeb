@@ -39,3 +39,7 @@ Entregável por fases:
 - Comunicações pendentes e penalidades (punishments) nunca são gravadas em disco.
 - `/api/*`, `/auth/*` nunca são servidos do cache/SW; `open-attachment` mantém `no-store`.
 - Cache Components pode ser um passo opcional: se o produto precisar (SSR em todas as rotas, novas regiões), pode ser adotado incrementalmente com `connection()` + `instant = false` por segmento após todas as rotas restantes serem `○ Static`. Decisão de quando ativar pertence ao próximo ADR.
+
+## Atualização (2026-12-15) — invalidação em background
+
+Assinaturas Realtime passaram a viver também no shell (`house-realtime-bridge.tsx`, sempre montado) e a invalidação usa `refetchType: 'all'` com debounce/cooldown (`src/lib/query/realtime-invalidation.ts`): queries inativas de rotas fora da tela são refeitas em background, eliminando o "flash" de cache antigo ao voltar. Flush ao montar e no evento `online` refaz apenas o que já venceu (`skipIfFreshMs` = `staleTime`). As assinaturas das telas permanecem por dupla segurança até remoção futura.

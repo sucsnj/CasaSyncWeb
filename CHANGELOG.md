@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.3.0] - 2026-12-15
+
+### Adicionado
+
+- **Realtime no shell + invalidação em background:** assinaturas de dados agora vivem também no `AppShell` (`HouseRealtimeBridge`), sempre montadas, e invalidam as chaves do cache com `refetchType: 'all'` e debounce/cooldown (`realtime-invalidation.ts`). Rotas fora da tela são atualizadas em background e voltam sem a "piscada" de cache antigo. Inclui empréstimos e castigos (SQL `docs/sql/realtime_loan_punishment.sql`, pendente de aplicação: RLS em `dependent_loans` + publication). Flush inicial e no evento `online` revalida apenas o que venceu.
+
 ## [1.2.2] - 2026-12-15
 
 ### Corrigido
