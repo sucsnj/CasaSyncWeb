@@ -7,6 +7,7 @@ import {
   type RewardsDependentBundle,
 } from '@/actions/rewards-reads'
 import { qk } from '@/lib/query/keys'
+import type { Tables } from '@/types/database'
 
 export function useRewardsAdminBundle(houseId: string) {
   return useQuery({
@@ -89,4 +90,25 @@ export function removeRedemptionFromRewardsBundle(
         ? { ...old, redemptions: old.redemptions.filter((r) => r.id !== redemptionId) }
         : old
   )
+}
+
+/** Realtime de `rewards`: insere/atualiza a recompensa no bundle da loja. */
+export function patchRewardInRewardsBundle(
+  queryClient: ReturnType<typeof useQueryClient>,
+  houseId: string,
+  reward: Tables<'rewards'>
+): boolean {
+  let found = false
+  queryClient.setQueryData<RewardsAdminBundle | RewardsDependentBundle>(
+    qk.rewards(houseId),
+    (old) => {
+      if (!old) return old
+      found = old.rewards.some((item) => item.id === reward.id)
+      const rewards = found
+        ? old.rewards.map((item) => (item.id === reward.id ? reward : item))
+        : [...old.rewards, reward]
+      return { ...old, rewards } as RewardsAdminBundle
+    }
+  )
+  return found
 }

@@ -10,16 +10,27 @@ import {
   type InvalidationScope,
 } from '@/lib/query/realtime-invalidation'
 import {
+  deleteChestItemFromBundle,
+  deleteTaskFromBundle,
+  upsertChestItemInBundle,
+  upsertTaskInBundle,
+} from '@/hooks/queries/use-tasks'
+import {
+  patchDependentRedemption,
   patchDependentRewardsPoints,
+  patchRewardInRewardsBundle,
   removeRedemptionFromRewardsBundle,
 } from '@/hooks/queries/use-rewards'
 import type { Tables } from '@/types/database'
 
 /**
  * Assinaturas Realtime no nível do SHELL (sempre montadas), uma por tabela
- * relevante ao cache da casa. Cada evento agenda a invalidação das query keys
- * afetadas com `refetchType: 'all'` — inclusive rotas fora da tela, que voltam
- * já atualizadas (sem a "piscada" de cache antigo).
+ * relevante ao cache da casa.
+ *
+ * **Patch primeiro, invalidação depois:** o handler aplica a linha do evento
+ * direto no bundle (quando há helper de patch) para a UI responder na hora, e
+ * agenda a invalidação com `refetchType: 'all'` como reconciliação em
+ * background (inclusive para rotas fora da tela, que voltam já atualizadas).
  *
  * As assinaturas das telas continuam existindo por enquanto (dupla segurança);
  * a remoção delas é atividade futura no `PROJECT_STATUS.md`.
@@ -70,28 +81,46 @@ export function HouseRealtimeBridge({
   usePostgresChanges<Tables<'tasks'>>({
     table: 'tasks',
     filter: `house_id=eq.${houseId}`,
-    onUpsert: () => schedule('tasks'),
-    onDelete: () => schedule('tasks'),
+    onUpsert: (task) => {
+      upsertTaskInBundle(queryClient, houseId, task)
+      schedule('tasks')
+    },
+    onDelete: (id) => {
+      deleteTaskFromBundle(queryClient, houseId, id)
+      schedule('tasks')
+    },
   })
 
   usePostgresChanges<Tables<'chest_items'>>({
     table: 'chest_items',
     filter: `house_id=eq.${houseId}`,
-    onUpsert: () => schedule('chest_items'),
-    onDelete: () => schedule('chest_items'),
+    onUpsert: (row) => {
+      upsertChestItemInBundle(queryClient, houseId, row)
+      schedule('chest_items')
+    },
+    onDelete: (id) => {
+      deleteChestItemFromBundle(queryClient, houseId, id)
+      schedule('chest_items')
+    },
   })
 
   usePostgresChanges<Tables<'rewards'>>({
     table: 'rewards',
     filter: `house_id=eq.${houseId}`,
-    onUpsert: () => schedule('rewards'),
+    onUpsert: (row) => {
+      patchRewardInRewardsBundle(queryClient, houseId, row)
+      schedule('rewards')
+    },
     onDelete: () => schedule('rewards'),
   })
 
   usePostgresChanges<Tables<'reward_redemptions'>>({
     table: 'reward_redemptions',
     filter: `house_id=eq.${houseId}`,
-    onUpsert: () => schedule('reward_redemptions'),
+    onUpsert: (row) => {
+      patchDependentRedemption(queryClient, houseId, row)
+      schedule('reward_redemptions')
+    },
     onDelete: (id) => {
       removeRedemptionFromRewardsBundle(queryClient, houseId, id)
       schedule('reward_redemptions')

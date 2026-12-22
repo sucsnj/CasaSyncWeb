@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.3.2] - 2026-12-15
+
+### Alterado
+
+- **Bridge do shell com patch imediato:** os eventos do Realtime agora aplicam a linha direto no bundle (tarefas, itens do baú, recompensas e resgates) para a UI responder na hora; a invalidação com `refetchType: 'all'` fica como reconciliação em background. Debounce reduzido para 250 ms e cooldown para 800 ms. Mantém a consistência sem a lentidão percebida.
+
 ## [1.3.1] - 2026-12-15
 
 ### Corrigido

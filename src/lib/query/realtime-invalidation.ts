@@ -112,8 +112,8 @@ export function createInvalidationScheduler(
   queryClient: QueryClient,
   options: SchedulerOptions = {}
 ): InvalidationScheduler {
-  const debounceMs = options.debounceMs ?? 400
-  const cooldownMs = options.cooldownMs ?? 1000
+  const debounceMs = options.debounceMs ?? 250
+  const cooldownMs = options.cooldownMs ?? 800
   const pending = new Map<string, PendingEntry>()
   const lastRunAt = new Map<string, number>()
 
